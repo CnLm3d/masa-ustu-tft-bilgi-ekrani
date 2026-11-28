@@ -1,8 +1,10 @@
 #include "ui_common.h"
+#include "battery.h"
 #include "fonts/SegoeUI14TR.h"
 #include "fonts/SegoeUIBold18TR.h"
 #include "fonts/SegoeUIBold88Digits.h"
 #include "net_services.h"
+#include <WiFi.h>
 #include <time.h>
 
 namespace {
@@ -36,22 +38,73 @@ void drawCloudShape(TFT_eSPI& tft, int16_t cx, int16_t cy, int16_t r, uint16_t c
 }
 } // namespace
 
+Rect uiGetTopPillRect() {
+    if (batteryIsEnabled()) {
+        return {SX(150), 0, SX(52), SY(28)};
+    }
+    return RECT_TOP_PILL;
+}
+
 void drawTopBar(TFT_eSPI& tft, const char* title, const char* rightPill,
                 int rssi, bool wifiOk, bool fetching) {
     tft.fillRect(0, 0, SCREEN_W, TOP_BAR_H, COL_SURFACE);
     tft.drawFastHLine(0, TOP_BAR_H, SCREEN_W, COL_BORDER);
 
+    const bool showBat = batteryIsEnabled();
+    const bool hasPill = (rightPill && rightPill[0] != '\0');
+    const int16_t pillX = showBat ? SX(154) : SX(216);
+    const int16_t pillW = showBat ? SX(46) : SX(48);
+    const int16_t maxTitleX = hasPill ? (pillX - SX(6)) : (showBat ? SX(198) : SX(266));
+
     tft.loadFont(SegoeUI14TR);
+    String ttl(title ? title : "");
+    const int16_t maxTitleW = maxTitleX - SX(8);
+    if (tft.textWidth(ttl) > maxTitleW) {
+        while (ttl.length() > 1 && tft.textWidth(ttl + "...") > maxTitleW) {
+            size_t cut = prevUtf8Start(ttl, ttl.length());
+            ttl = ttl.substring(0, cut);
+            ttl.trim();
+        }
+        ttl += "...";
+    }
     tft.setTextDatum(ML_DATUM);
     tft.setTextColor(COL_TEXT, COL_SURFACE);
-    tft.drawString(title, SX(10), SY(12));
+    tft.drawString(ttl, SX(8), SY(12));
 
-    if (rightPill && rightPill[0] != '\0') {
-        tft.fillRoundRect(SX(216), SY(4), SX(48), SY(16), 5, COL_BG);
-        tft.drawRoundRect(SX(216), SY(4), SX(48), SY(16), 5, COL_BORDER);
+    if (hasPill) {
+        tft.fillRoundRect(pillX, SY(4), pillW, SY(16), 5, COL_BG);
+        tft.drawRoundRect(pillX, SY(4), pillW, SY(16), 5, COL_BORDER);
         tft.setTextDatum(MC_DATUM);
         tft.setTextColor(COL_TEXT, COL_BG);
-        tft.drawString(rightPill, SX(240), SY(12));
+        tft.drawString(rightPill, pillX + pillW / 2, SY(12));
+    }
+
+    if (showBat) {
+        const int16_t bx = SX(204);
+        const int16_t by = SY(6);
+        const int16_t bw = SX(22);
+        const int16_t bh = SY(11);
+        const bool batOk = batteryHasReading();
+        const uint8_t pct = batteryGetPercent();
+        const uint16_t batCol = !batOk ? COL_MUTED : (pct > 50 ? COL_OK : (pct >= 20 ? COL_WARN : COL_ERR));
+
+        tft.fillRect(bx, by, bw, bh, COL_BG);
+        tft.drawRect(bx, by, bw, bh, COL_MUTED);
+        tft.fillRect(bx + bw, by + SY(3), SX(2), bh - SY(6), COL_MUTED);
+
+        if (batOk) {
+            const int16_t fw = max<int16_t>(SX(2), ((bw - SX(4)) * pct) / 100);
+            tft.fillRect(bx + SX(2), by + SY(2), fw, bh - SY(4), batCol);
+            char btxt[8];
+            snprintf(btxt, sizeof(btxt), "%u%%", pct);
+            tft.setTextDatum(ML_DATUM);
+            tft.setTextColor(batCol, COL_SURFACE);
+            tft.drawString(btxt, SX(230), SY(12));
+        } else {
+            tft.setTextDatum(ML_DATUM);
+            tft.setTextColor(COL_MUTED, COL_SURFACE);
+            tft.drawString("USB", SX(230), SY(12));
+        }
     }
     tft.unloadFont();
 
@@ -196,34 +249,73 @@ void uiSettingsDraw(TFT_eSPI& tft, const DeviceConfig& cfg) {
     tft.loadFont(SegoeUIBold18TR);
     tft.setTextDatum(MC_DATUM);
 
-    tft.fillRoundRect(RECT_SET_WIFI.x, RECT_SET_WIFI.y, RECT_SET_WIFI.w, RECT_SET_WIFI.h, 9, COL_SURFACE);
-    tft.drawRoundRect(RECT_SET_WIFI.x, RECT_SET_WIFI.y, RECT_SET_WIFI.w, RECT_SET_WIFI.h, 9, COL_ACCENT);
+    tft.fillRoundRect(RECT_SET_WIFI.x, RECT_SET_WIFI.y, RECT_SET_WIFI.w, RECT_SET_WIFI.h, 8, COL_SURFACE);
+    tft.drawRoundRect(RECT_SET_WIFI.x, RECT_SET_WIFI.y, RECT_SET_WIFI.w, RECT_SET_WIFI.h, 8, COL_ACCENT);
     tft.setTextColor(COL_TEXT, COL_SURFACE);
     tft.drawString("Wi-Fi & Şehir Kurulumu", SCREEN_W / 2, RECT_SET_WIFI.y + RECT_SET_WIFI.h / 2);
 
-    tft.fillRoundRect(RECT_SET_CAL.x, RECT_SET_CAL.y, RECT_SET_CAL.w, RECT_SET_CAL.h, 9, COL_SURFACE);
-    tft.drawRoundRect(RECT_SET_CAL.x, RECT_SET_CAL.y, RECT_SET_CAL.w, RECT_SET_CAL.h, 9, COL_ACCENT_2);
+    tft.fillRoundRect(RECT_SET_CAL.x, RECT_SET_CAL.y, RECT_SET_CAL.w, RECT_SET_CAL.h, 8, COL_SURFACE);
+    tft.drawRoundRect(RECT_SET_CAL.x, RECT_SET_CAL.y, RECT_SET_CAL.w, RECT_SET_CAL.h, 8, COL_ACCENT_2);
     tft.setTextColor(COL_TEXT, COL_SURFACE);
     tft.drawString("Dokunmatik Kalibrasyon", SCREEN_W / 2, RECT_SET_CAL.y + RECT_SET_CAL.h / 2);
 
-    tft.fillRoundRect(RECT_SET_THEME.x, RECT_SET_THEME.y, RECT_SET_THEME.w, RECT_SET_THEME.h, 9, COL_SURFACE);
-    tft.drawRoundRect(RECT_SET_THEME.x, RECT_SET_THEME.y, RECT_SET_THEME.w, RECT_SET_THEME.h, 9, COL_OK);
+    tft.fillRoundRect(RECT_SET_THEME.x, RECT_SET_THEME.y, RECT_SET_THEME.w, RECT_SET_THEME.h, 8, COL_SURFACE);
+    tft.drawRoundRect(RECT_SET_THEME.x, RECT_SET_THEME.y, RECT_SET_THEME.w, RECT_SET_THEME.h, 8, COL_OK);
     tft.setTextColor(COL_TEXT, COL_SURFACE);
     tft.drawString(cfg.lightTheme ? "Tema: Aydınlık Mod" : "Tema: Karanlık Mod",
                    SCREEN_W / 2, RECT_SET_THEME.y + RECT_SET_THEME.h / 2);
 
-    tft.fillRoundRect(RECT_SET_BACK.x, RECT_SET_BACK.y, RECT_SET_BACK.w, RECT_SET_BACK.h, 9, COL_BG);
-    tft.drawRoundRect(RECT_SET_BACK.x, RECT_SET_BACK.y, RECT_SET_BACK.w, RECT_SET_BACK.h, 9, COL_BORDER);
+    tft.fillRoundRect(RECT_SET_BACK.x, RECT_SET_BACK.y, RECT_SET_BACK.w, RECT_SET_BACK.h, 8, COL_BG);
+    tft.drawRoundRect(RECT_SET_BACK.x, RECT_SET_BACK.y, RECT_SET_BACK.w, RECT_SET_BACK.h, 8, COL_BORDER);
     tft.setTextColor(COL_MUTED, COL_BG);
     tft.drawString("Geri Dön", SCREEN_W / 2, RECT_SET_BACK.y + RECT_SET_BACK.h / 2);
     tft.unloadFont();
 
+    // Network & IP status card
+    const int16_t cx = SX(18), cy = SY(168), cw = SCREEN_W - SX(36), ch = SY(66);
+    const bool wifiOk = netIsWifiConnected();
+    tft.fillRoundRect(cx, cy, cw, ch, 8, COL_SURFACE);
+    tft.drawRoundRect(cx, cy, cw, ch, 8, wifiOk ? COL_ACCENT : COL_ERR);
+
+    tft.fillCircle(cx + SX(12), cy + SY(15), SR(4), wifiOk ? COL_OK : COL_ERR);
+
     tft.loadFont(SegoeUI14TR);
-    tft.setTextDatum(BC_DATUM);
-    tft.setTextColor(COL_MUTED, COL_BG);
-    char info[96];
-    snprintf(info, sizeof(info), "Ağ: %s • %s • Wi-Fi OTA", cfg.ssid, cfg.city);
-    tft.drawString(info, SCREEN_W / 2, SCREEN_H - SY(8));
+    String ssidName = (wifiOk && WiFi.SSID().length() > 0) ? WiFi.SSID() : String(cfg.ssid);
+    if (ssidName.length() > 18) ssidName = ssidName.substring(0, 17) + "..";
+    char netLine[48];
+    snprintf(netLine, sizeof(netLine), "Ağ: %s", ssidName.c_str());
+    tft.setTextDatum(ML_DATUM);
+    tft.setTextColor(COL_TEXT, COL_SURFACE);
+    tft.drawString(netLine, cx + SX(22), cy + SY(15));
+
+    char rssiBuf[20];
+    if (wifiOk) snprintf(rssiBuf, sizeof(rssiBuf), "%d dBm", netGetRssi());
+    else strlcpy(rssiBuf, "Bağlı Değil", sizeof(rssiBuf));
+    tft.setTextDatum(MR_DATUM);
+    tft.setTextColor(wifiOk ? COL_OK : COL_ERR, COL_SURFACE);
+    tft.drawString(rssiBuf, cx + cw - SX(10), cy + SY(15));
+
+    char ipBuf[32];
+    snprintf(ipBuf, sizeof(ipBuf), "IP: %s", wifiOk ? WiFi.localIP().toString().c_str() : "0.0.0.0");
+    tft.setTextDatum(ML_DATUM);
+    tft.setTextColor(COL_ACCENT, COL_SURFACE);
+    tft.drawString(ipBuf, cx + SX(10), cy + SY(35));
+
+    tft.setTextDatum(MR_DATUM);
+    tft.setTextColor(COL_MUTED, COL_SURFACE);
+    tft.drawString("deskhub.local", cx + cw - SX(10), cy + SY(35));
+
+    char subBuf[64];
+    if (batteryHasReading()) {
+        snprintf(subBuf, sizeof(subBuf), "Şehir: %s • Bat: %%%u (%.2fV)",
+                 cfg.city, batteryGetPercent(), batteryGetVoltage());
+    } else {
+        snprintf(subBuf, sizeof(subBuf), "Şehir: %s • Güç: USB • LED:%u",
+                 cfg.city, cfg.ledCount);
+    }
+    tft.setTextDatum(ML_DATUM);
+    tft.setTextColor(COL_MUTED, COL_SURFACE);
+    tft.drawString(subBuf, cx + SX(10), cy + SY(54));
     tft.unloadFont();
 }
 

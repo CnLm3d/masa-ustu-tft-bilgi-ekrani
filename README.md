@@ -1,14 +1,14 @@
-# ESP32 DeskHub v5.0.1 — Dokunmatik TFT Bilgi İstasyonu, MP3 İnternet Radyosu & 5× WS2812B LED
+# ESP32 DeskHub v5.1.0 — Dokunmatik TFT Bilgi İstasyonu, MP3 İnternet Radyosu, CYD 2.8" & WLED
 
 <p align="center">
   <img src="https://img.shields.io/badge/Platform-ESP32%20%7C%20ESP32--C3-00979D?style=for-the-badge&logo=espressif" alt="ESP32">
-  <img src="https://img.shields.io/badge/Display-2.4%22%20ILI9341%20%7C%204%22%20Waveshare%20ILI9486-3893FF?style=for-the-badge" alt="Display">
-  <img src="https://img.shields.io/badge/Radio-PCM5102A%20I2S%20MP3%20(16%20Kanal)-1DB954?style=for-the-badge" alt="Radio">
-  <img src="https://img.shields.io/badge/LED-5x%20WS2812B%20RMT-FFA400?style=for-the-badge" alt="LED">
-  <img src="https://img.shields.io/badge/OTA-Wi--Fi%20%26%20Web%20UI%20v5.0.1-2DD264?style=for-the-badge" alt="OTA">
+  <img src="https://img.shields.io/badge/Display-2.4%22%20%7C%202.8%22%20CYD%20%7C%204%22%20Waveshare-3893FF?style=for-the-badge" alt="Display">
+  <img src="https://img.shields.io/badge/Radio-PCM5102A%20%7C%20CYD%20DAC%20MP3-1DB954?style=for-the-badge" alt="Radio">
+  <img src="https://img.shields.io/badge/LED-WS2812B%20(1--60)%20%2B%2016%20WLED-FFA400?style=for-the-badge" alt="LED">
+  <img src="https://img.shields.io/badge/OTA-Wi--Fi%20%26%20Web%20UI%20v5.1.0-2DD264?style=for-the-badge" alt="OTA">
 </p>
 
-**2.4" 320×240 (`TJCTM24024-SPI` ILI9341)** ve **Waveshare 4" 480×320 (`RPi LCD (A)` ILI9486 + XPT2046)** dokunmatik ekranlar, **PCM5102A I2S DAC** ile canlı **MP3 İnternet Radyosu**, **5× WS2812B adreslenebilir durum LED'i**, **Wi-Fi OTA güncelleme** ve **Aydınlık / Karanlık tema** destekli masaüstü bilgi ve ses istasyonu.
+**2.4" 320×240 (`TJCTM24024-SPI` ILI9341)**, **2.8" CYD (`ESP32-2432S028R` tek micro-USB)** ve **Waveshare 4" 480×320 (`RPi LCD (A)` ILI9486 + XPT2046)** dokunmatik ekranlar, **MP3 İnternet Radyosu**, **1–60 adet WS2812B / WLED efektli LED**, **Wi-Fi OTA güncelleme** ve **Aydınlık / Karanlık tema** destekli masaüstü bilgi ve ses istasyonu.
 
 > 🌐 **[İnteraktif Wiki, Adım Adım Devre Kurulum Animasyonu & Tek Tıkla USB Web Flasher → `cnlm3d.github.io/masa-ustu-tft-bilgi-ekrani`](https://cnlm3d.github.io/masa-ustu-tft-bilgi-ekrani/)**
 > Tarayıcıdan (Chrome/Edge) derleme yapmadan doğrudan USB üzerinden firmware yükleyebilir ve adım adım kablolama animasyonunu inceleyebilirsiniz.
@@ -46,6 +46,14 @@
 </details>
 
 ---
+
+### v5.1.0 Yenilikleri: CYD 2.8", Wi-Fi Tarama Portalı, 81 İl & 16 WLED Efekti
+
+- **CYD (`ESP32-2432S028R`) 2.8" Tek USB Desteği:** Ayrı `VSPI` XPT2046 dokunmatik (`GPIO 25/39/32/33/36`), `ILI9341_2_DRIVER` HSPI ekran + PWM arka ışık (`GPIO 21`), active-LOW dahili RGB LED (`GPIO 4/16/17`) ve `GPIO 26` dahili 8-bit `dac_continuous` hoparlör çıkışı.
+- **Wi-Fi Kurulum Portalında Ağ Listesi (`/api/scan`):** Çevredeki Wi-Fi ağları sinyal sırasıyla taranıp tek tıkla seçilir.
+- **Türkiye 81 İl + İsteğe Bağlı Koordinat (`/api/cities`):** Tüm 81 il koordinatlarıyla gömülüdür; Enlem/Boylam boş bırakılabilir.
+- **Ayarlar Menüsünde Ağ & IP Kartı + Üst Bar Batarya:** Bağlı SSID, `dBm`, yerel `IP`, `deskhub.local` ve `GPIO 35` (`100k/100k` bölücü) batarya `%` göstergesi (pil yoksa `USB` gösterir).
+- **Web UI'da Dinamik LED Sayısı (`1–60`) & 16 WLED Efekti:** Çıkış pini seçimi (`Dahili RGB`, `GPIO 27`, `GPIO 22`, `GPIO 4`), hız/parlaklık kontrolü ve `Solid`, `Breathe`, `Rainbow`, `Rainbow Cycle`, `Colorwipe`, `Scanner`, `Comet`, `Theater Chase`, `Fire 2012`, `Twinkle`, `Meteor`, `Aurora`, `Strobe`, `Radio VU`, `Gece Amber`, `Otomatik`.
 
 ### v5.0.1 Akıllı Özellikler: İnternet Radyosu, 5× WS2812B LED & Sürgülü Arayüz
 
@@ -117,6 +125,16 @@ flowchart LR
 ![Adım Adım Devre Kurulum Animasyonu](docs/media/circuit_assembly_anim.gif)
 
 ![Donanım Bağlantı Şeması ve 5-LED Durum Haritası](docs/media/v5_wiring_and_led_map.png)
+
+### 2.8" CYD (`ESP32-2432S028R` Tek Micro-USB — `cyd_2432s028r`)
+
+| CYD Birimi | ESP32 Pinleri | Açıklama |
+|---|---|---|
+| `ILI9341 TFT (HSPI)` | `MOSI=13, MISO=12, SCK=14, CS=15, DC=2, BL=21` | Dahili 2.8" ekran + PWM arka ışık |
+| `XPT2046 Touch (VSPI)` | `CLK=25, MISO=39, MOSI=32, CS=33, IRQ=36` | Ayrı SPI hattı + 4 köşe kalibrasyon |
+| `Dahili RGB LED / Harici WS2812B` | `R=4, G=16, B=17` (active-LOW) / `GPIO 27` (`CN1`) | Web UI'dan seçilebilir |
+| `Dahili Hoparlör (DAC)` | `GPIO 26` (`dac_continuous`) | MP3 radyo + alarm melodisi |
+| `Opsiyonel Batarya ADC` | `GPIO 35` (`P3`, `100kΩ + 100kΩ` bölücü) | Pil yoksa üst barda `USB` gösterir |
 
 ### 2.4" TFT (`TJCTM24024-SPI` ILI9341) & Ortak Pinler
 
@@ -200,6 +218,7 @@ Hazır derlenmiş `.bin` dosyalarını [**GitHub Releases**](https://github.com/
 
 | Ortam (`env`) | Ekran & İşlemci | Wi-Fi OTA | LED Pini | Partisyon |
 |---|---|---|---|---|
+| `cyd_2432s028r` | 2.8" CYD `320×240` (`ESP32-2432S028R`) | Açık (`Web + ArduinoOTA`) | `RGB / GPIO 27` | `ota_nofs_4MB.csv` |
 | `esp32dev` | 2.4" `320×240` ILI9341 (`ESP32`) | Açık (`Web + ArduinoOTA`) | `GPIO 4` | `ota_nofs_4MB.csv` |
 | `esp32dev_4inch` | Waveshare 4" `480×320` ILI9486 (`ESP32`) | Açık (`Web + ArduinoOTA`) | `GPIO 4` | `ota_nofs_4MB.csv` |
 | `esp32c3` | 2.4" `320×240` ILI9341 (`ESP32-C3`) | Açık (`Web + ArduinoOTA`) | `GPIO 1` | `ota_nofs_4MB.csv` |

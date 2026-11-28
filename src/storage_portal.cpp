@@ -4,6 +4,8 @@
 #include <WiFi.h>
 #include "storage_portal.h"
 #include "config.h"
+#include "touch_input.h"
+#include "tr_cities.h"
 #include "fonts/SegoeUI14TR.h"
 #include "fonts/SegoeUIBold18TR.h"
 
@@ -71,7 +73,53 @@ void drawPortalScreen(TFT_eSPI& tft, const char* apName, const char* ipStr) {
     tft.unloadFont();
 }
 
+String buildWifiScanJson() {
+    const int n = WiFi.scanNetworks(false, false);
+    if (n <= 0) {
+        WiFi.scanDelete();
+        return "[]";
+    }
+    int order[32];
+    const int count = min(n, 32);
+    for (int i = 0; i < count; ++i) order[i] = i;
+    for (int i = 0; i < count - 1; ++i) {
+        for (int j = i + 1; j < count; ++j) {
+            if (WiFi.RSSI(order[j]) > WiFi.RSSI(order[i])) {
+                const int tmp = order[i];
+                order[i] = order[j];
+                order[j] = tmp;
+            }
+        }
+    }
+    String json = "[";
+    String seen[20];
+    int added = 0;
+    for (int k = 0; k < count && added < 20; ++k) {
+        const int idx = order[k];
+        String s = WiFi.SSID(idx);
+        s.trim();
+        if (s.length() == 0) continue;
+        bool dup = false;
+        for (int p = 0; p < added; ++p) {
+            if (seen[p] == s) { dup = true; break; }
+        }
+        if (dup) continue;
+        seen[added] = s;
+        if (added > 0) json += ",";
+        String esc = s;
+        esc.replace("\\", "\\\\");
+        esc.replace("\"", "\\\"");
+        json += "{\"s\":\"" + esc + "\",\"r\":" + String(WiFi.RSSI(idx)) +
+                ",\"e\":" + String(WiFi.encryptionType(idx) != WIFI_AUTH_OPEN ? "true" : "false") + "}";
+        ++added;
+    }
+    json += "]";
+    WiFi.scanDelete();
+    return json;
+}
+
 String buildSetupPage(const DeviceConfig& cfg) {
+    const TrCity* matchedCity = findTrCityByName(cfg.city);
     String html = R"rawliteral(<!DOCTYPE html>
 <html lang="tr">
 <head>
@@ -79,56 +127,78 @@ String buildSetupPage(const DeviceConfig& cfg) {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ESP32 DeskHub Kurulum</title>
 <style>
-  body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#0c0e13;color:#f5f7fa;margin:0;padding:18px;}
-  .card{max-width:440px;margin:0 auto;background:#14171d;border:1px solid #2d333f;border-radius:14px;padding:20px;}
-  h1{margin:0 0 6px;font-size:20px;color:#3893ff;}
-  p.sub{margin:0 0 18px;font-size:13px;color:#8e95a2;}
-  label{display:block;font-size:13px;margin:12px 0 4px;color:#cbd5e1;}
-  input,select{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:8px;border:1px solid #2d333f;background:#0c0e13;color:#f5f7fa;font-size:14px;}
+  *{box-sizing:border-box}
+  body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#0c0e13;color:#f5f7fa;margin:0;padding:16px;}
+  .card{max-width:460px;margin:0 auto;background:#14171d;border:1px solid #2d333f;border-radius:14px;padding:18px;}
+  h1{margin:0 0 4px;font-size:20px;color:#3893ff;}
+  p.sub{margin:0 0 14px;font-size:13px;color:#8e95a2;}
+  label{display:block;font-size:12px;margin:11px 0 5px;color:#cbd5e1;font-weight:600;}
+  .lbl-row{display:flex;justify-content:space-between;align-items:center;margin:10px 0 6px;}
+  .lbl-row span{font-size:12px;color:#cbd5e1;font-weight:600;}
+  .scan-btn{padding:5px 10px;border-radius:7px;border:1px solid #3893ff;background:transparent;color:#3893ff;font-size:11px;font-weight:700;cursor:pointer;}
+  .net-list{border:1px solid #2d333f;border-radius:10px;background:#0c0e13;max-height:190px;overflow-y:auto;padding:6px;display:flex;flex-direction:column;gap:5px;}
+  .net{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:8px;border:1px solid #1f2430;background:#11151d;font-size:13px;cursor:pointer;color:#f5f7fa;width:100%;text-align:left;}
+  .net.sel{border-color:#3893ff;background:rgba(56,147,255,0.16);}
+  .net-r{font-size:11px;color:#8e95a2;flex-shrink:0;}
+  input,select{width:100%;padding:9px 11px;border-radius:8px;border:1px solid #2d333f;background:#0c0e13;color:#f5f7fa;font-size:13px;}
   .row{display:flex;gap:10px;}
   .row > div{flex:1;}
-  button{width:100%;margin-top:20px;padding:12px;border:none;border-radius:10px;background:#3893ff;color:#fff;font-size:15px;font-weight:600;cursor:pointer;}
+  details{margin-top:10px;background:#0f131a;border:1px solid #242a36;border-radius:9px;padding:8px 10px;}
+  summary{font-size:12px;color:#8e95a2;cursor:pointer;font-weight:600;}
+  .note{font-size:11px;color:#8e95a2;margin-top:4px;}
+  button.submit{width:100%;margin-top:16px;padding:12px;border:none;border-radius:10px;background:#3893ff;color:#fff;font-size:14px;font-weight:700;cursor:pointer;}
 </style>
 </head>
 <body>
 <div class="card">
   <h1>ESP32 DeskHub Kurulum</h1>
-  <p class="sub">Wi-Fi bilgilerini ve hava durumu şehrini ayarlayın.</p>
+  <p class="sub">Listeden Wi-Fi ağınızı seçin, ilinizi belirleyin.</p>
   <form method="POST" action="/save">
-    <label>Wi-Fi Ağ Adı (SSID)</label>
-    <input name="ssid" required maxlength="32" value=")rawliteral";
+    <div class="lbl-row">
+      <span id="scanLbl">Mevcut Wi-Fi Ağları</span>
+      <button class="scan-btn" type="button" onclick="scanNets()">&#x21bb; Ağları Yenile</button>
+    </div>
+    <div class="net-list" id="netList"><div class="note" style="padding:8px;">Ağlar taranıyor...</div></div>
+
+    <label>Seçilen Wi-Fi Ağ Adı (SSID)</label>
+    <input id="ssid" name="ssid" required maxlength="32" value=")rawliteral";
     html += htmlEscape(cfg.ssid);
     html += R"rawliteral(">
     <label>Wi-Fi Şifresi</label>
     <input name="pass" type="password" maxlength="64" value=")rawliteral";
     html += htmlEscape(cfg.pass);
     html += R"rawliteral(">
-    <label>Hazır Şehir Seçimi</label>
-    <select id="preset" onchange="pickCity(this.value)">
-      <option value="">-- Listeden Seç veya Elle Gir --</option>
-      <option value="İstanbul|41.0082|28.9784">İstanbul</option>
-      <option value="Ankara|39.9334|32.8597">Ankara</option>
-      <option value="İzmir|38.4237|27.1428">İzmir</option>
-      <option value="Bursa|40.1885|29.0610">Bursa</option>
-      <option value="Antalya|36.8969|30.7133">Antalya</option>
-      <option value="Adana|37.0000|35.3213">Adana</option>
-      <option value="Konya|37.8746|32.4932">Konya</option>
-      <option value="Trabzon|41.0027|39.7168">Trabzon</option>
-      <option value="Gaziantep|37.0662|37.3833">Gaziantep</option>
-      <option value="Eskişehir|39.7767|30.5206">Eskişehir</option>
-    </select>
-    <label>Şehir Adı</label>
-    <input id="city" name="city" required maxlength="31" value=")rawliteral";
-    html += htmlEscape(cfg.city);
-    html += R"rawliteral(">
-    <div class="row">
-      <div><label>Enlem (Lat)</label><input id="lat" name="lat" required value=")rawliteral";
-    html += String(cfg.lat, 4);
-    html += R"rawliteral("></div>
-      <div><label>Boylam (Lon)</label><input id="lon" name="lon" required value=")rawliteral";
-    html += String(cfg.lon, 4);
-    html += R"rawliteral("></div>
-    </div>
+    <label>İl Seçimi (Türkiye — 81 İl)</label>
+    <select id="city" name="city" onchange="onCityChange()">)rawliteral";
+    for (size_t i = 0; i < 81; ++i) {
+        const TrCity& c = TR_CITIES[i];
+        const bool sel = matchedCity ? (matchedCity->plate == c.plate) : (c.plate == 34);
+        html += "<option value=\"";
+        html += htmlEscape(c.name);
+        html += "\" data-lat=\"";
+        html += String(c.lat, 4);
+        html += "\" data-lon=\"";
+        html += String(c.lon, 4);
+        html += "\"";
+        if (sel) html += " selected";
+        html += ">";
+        if (c.plate < 10) html += "0";
+        html += String(c.plate) + " - " + htmlEscape(c.name) + "</option>";
+    }
+    if (!matchedCity && cfg.city[0] != '\0') {
+        html += "<option value=\"" + htmlEscape(cfg.city) + "\" data-lat=\"" + String(cfg.lat, 4) + "\" data-lon=\"" + String(cfg.lon, 4) + "\" selected>" + htmlEscape(cfg.city) + " (Özel)</option>";
+    }
+    html += R"rawliteral(</select>
+    <div class="note">81 ilin tamamı koordinatlarıyla gömülüdür; il seçince otomatik ayarlanır.</div>
+
+    <details>
+      <summary>İsteğe bağlı: Manuel Enlem / Boylam (boş bırakılabilir)</summary>
+      <div class="row" style="margin-top:6px;">
+        <div><label style="margin-top:4px;">Enlem (Lat)</label><input id="lat" name="lat" placeholder="Otomatik"></div>
+        <div><label style="margin-top:4px;">Boylam (Lon)</label><input id="lon" name="lon" placeholder="Otomatik"></div>
+      </div>
+    </details>
+
     <label>Varsayılan Google Haber Kategorisi</label>
     <select name="topic">
       <option value="0")rawliteral";
@@ -143,17 +213,48 @@ String buildSetupPage(const DeviceConfig& cfg) {
     if (cfg.newsTopic == 4) html += " selected";
     html += R"rawliteral(>Spor</option>
     </select>
-    <button type="submit">Kaydet ve Yeniden Başlat</button>
+    <button class="submit" type="submit">Kaydet ve Yeniden Başlat</button>
   </form>
 </div>
 <script>
-function pickCity(v){
-  if(!v) return;
-  var p=v.split('|');
-  document.getElementById('city').value=p[0];
-  document.getElementById('lat').value=p[1];
-  document.getElementById('lon').value=p[2];
+function onCityChange(){
+  var sel=document.getElementById('city');
+  var opt=sel.options[sel.selectedIndex];
+  if(opt&&opt.dataset.lat){
+    document.getElementById('lat').placeholder='Otomatik ('+opt.dataset.lat+')';
+    document.getElementById('lon').placeholder='Otomatik ('+opt.dataset.lon+')';
+  }
 }
+async function scanNets(){
+  var box=document.getElementById('netList');
+  var lbl=document.getElementById('scanLbl');
+  box.innerHTML='<div class="note" style="padding:8px;">Taranıyor...</div>';
+  try{
+    var r=await fetch('/api/scan');
+    var arr=await r.json();
+    lbl.textContent='Mevcut Wi-Fi Ağları ('+arr.length+' ağ)';
+    box.innerHTML='';
+    if(!arr.length){box.innerHTML='<div class="note" style="padding:8px;">Ağ bulunamadı, Yenile deneyin.</div>';return;}
+    var cur=document.getElementById('ssid').value;
+    arr.forEach(function(it){
+      var b=document.createElement('button');
+      b.type='button';
+      b.className='net'+(it.s===cur?' sel':'');
+      var lock=it.e?'&#128274;':'&#128275;';
+      b.innerHTML='<span>'+lock+' '+it.s.replace(/</g,'&lt;')+'</span><span class="net-r">'+it.r+' dBm</span>';
+      b.onclick=function(){
+        document.getElementById('ssid').value=it.s;
+        document.querySelectorAll('.net').forEach(function(x){x.classList.remove('sel');});
+        b.classList.add('sel');
+      };
+      box.appendChild(b);
+    });
+  }catch(e){
+    box.innerHTML='<div class="note" style="padding:8px;">Tarama hatası, SSID elle girebilirsiniz.</div>';
+  }
+}
+onCityChange();
+scanNets();
 </script>
 </body>
 </html>)rawliteral";
@@ -208,6 +309,15 @@ void loadConfig(DeviceConfig& cfg) {
     if (cfg.volume > 100) cfg.volume = 100;
 
     cfg.ledEnabled = prefs.getBool("ledEn", true);
+#ifdef CYD_2432S028R
+    cfg.ledPin = prefs.getUChar("ledPin", DEFAULT_CYD_LED_PIN);
+    cfg.batteryEnabled = prefs.getBool("batEn", true);
+#else
+    cfg.ledPin = prefs.getUChar("ledPin", DEFAULT_LED_PIN);
+    cfg.batteryEnabled = prefs.getBool("batEn", false);
+#endif
+    cfg.ledCount = constrain(prefs.getUChar("ledCnt", DEFAULT_LED_COUNT), 1, MAX_LED_COUNT);
+    cfg.ledSpeed = constrain(prefs.getUChar("ledSpd", DEFAULT_LED_SPEED), 10, 100);
     cfg.ledBrightness = constrain(prefs.getUChar("ledBri", DEFAULT_LED_BRIGHTNESS), 10, 80);
     cfg.ledMode = prefs.getUChar("ledMode", static_cast<uint8_t>(LedMode::AUTO)) % static_cast<uint8_t>(LedMode::COUNT);
     cfg.ledColor = prefs.getUInt("ledCol", 0x3893FF);
@@ -295,9 +405,13 @@ void saveConfig(const DeviceConfig& cfg) {
     prefs.putUChar("buzz", cfg.buzzerPin);
     prefs.putUChar("vol", cfg.volume);
     prefs.putBool("ledEn", cfg.ledEnabled);
+    prefs.putUChar("ledPin", cfg.ledPin);
+    prefs.putUChar("ledCnt", constrain(cfg.ledCount, 1, MAX_LED_COUNT));
+    prefs.putUChar("ledSpd", constrain(cfg.ledSpeed, 10, 100));
     prefs.putUChar("ledBri", constrain(cfg.ledBrightness, 10, 80));
     prefs.putUChar("ledMode", cfg.ledMode);
     prefs.putUInt("ledCol", cfg.ledColor);
+    prefs.putBool("batEn", cfg.batteryEnabled);
 
     for (int i = 0; i < 3; ++i) {
         char kh[8], km[8], ke[8], kr[8], kl[8];
@@ -330,7 +444,7 @@ bool needsSetup(const DeviceConfig& cfg) {
 void runSetupPortal(TFT_eSPI& tft, DeviceConfig& cfg) {
     WiFi.disconnect(true, true);
     delay(100);
-    WiFi.mode(WIFI_AP);
+    WiFi.mode(WIFI_AP_STA);
     WiFi.softAP(AP_SSID);
     delay(150);
 
@@ -349,12 +463,20 @@ void runSetupPortal(TFT_eSPI& tft, DeviceConfig& cfg) {
         server.send(200, "text/html; charset=utf-8", buildSetupPage(cfg));
     });
 
+    server.on("/api/scan", HTTP_GET, [&]() {
+        server.send(200, "application/json; charset=utf-8", buildWifiScanJson());
+    });
+
     server.on("/save", HTTP_POST, [&]() {
         String s = server.arg("ssid");
         String p = server.arg("pass");
         String c = server.arg("city");
-        float la = server.arg("lat").toFloat();
-        float lo = server.arg("lon").toFloat();
+        String latStr = server.arg("lat");
+        String lonStr = server.arg("lon");
+        latStr.trim();
+        lonStr.trim();
+        float la = latStr.toFloat();
+        float lo = lonStr.toFloat();
         int tp   = server.arg("topic").toInt();
 
         s.trim();
@@ -363,9 +485,11 @@ void runSetupPortal(TFT_eSPI& tft, DeviceConfig& cfg) {
             strlcpy(cfg.ssid, s.c_str(), sizeof(cfg.ssid));
             strlcpy(cfg.pass, p.c_str(), sizeof(cfg.pass));
             if (c.length() > 0) strlcpy(cfg.city, c.c_str(), sizeof(cfg.city));
-            if (la != 0.0f || lo != 0.0f) {
+            if (latStr.length() > 0 && lonStr.length() > 0 && (la != 0.0f || lo != 0.0f)) {
                 cfg.lat = la;
                 cfg.lon = lo;
+            } else {
+                resolveTrCityCoords(cfg.city, cfg.lat, cfg.lon);
             }
             if (tp >= 0 && tp < static_cast<int>(NewsTopic::COUNT)) {
                 cfg.newsTopic = static_cast<uint8_t>(tp);
@@ -442,8 +566,12 @@ void runTouchCalibration(TFT_eSPI& tft) {
     tft.drawString("Köşelerde çıkan oklara sırayla dokunun", SCREEN_W / 2, 130);
     tft.unloadFont();
 
+#ifdef CYD_2432S028R
+    touchCalibrateInteractive(tft, cal);
+#else
     tft.calibrateTouch(cal, COL_ACCENT_2, COL_BG, 16);
     tft.setTouch(cal);
+#endif
     saveTouchCal(cal);
 
     tft.fillScreen(COL_BG);

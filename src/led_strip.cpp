@@ -3,37 +3,120 @@
 #include <Arduino.h>
 #include <esp32-hal-rmt.h>
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 namespace {
-constexpr uint8_t NUM_LEDS = DEFAULT_LED_COUNT;
-constexpr size_t SYMBOLS_LEN = NUM_LEDS * 24;
 constexpr float TWO_PI_F = 6.2831853f;
 
+uint8_t g_ledCount = DEFAULT_LED_COUNT;
+uint8_t g_activePin = 0;
 bool g_rmtReady = false;
-uint8_t g_pixels[NUM_LEDS][3]{}; // R, G, B
-uint8_t g_lastPixels[NUM_LEDS][3]{};
+int g_rmtPin = -1;
+bool g_rgbReady = false;
+
+uint8_t g_pixels[MAX_LED_COUNT][3]{};
+uint8_t g_lastPixels[MAX_LED_COUNT][3]{};
 bool g_hasSentOnce = false;
-rmt_data_t g_rmtSymbols[SYMBOLS_LEN]{};
+rmt_data_t g_rmtSymbols[MAX_LED_COUNT * 24]{};
+
+// Effect state buffers
+uint8_t g_heat[MAX_LED_COUNT]{};
+uint8_t g_twinkle[MAX_LED_COUNT]{};
 
 uint32_t g_lastTickMs = 0;
 uint32_t g_testUntilMs = 0;
+uint32_t g_fxStepMs = 0;
+uint16_t g_fxPhase = 0;
+
+uint8_t sanitizeLedPin(uint8_t reqPin) {
+#ifdef CYD_2432S028R
+    if (reqPin == 0 || reqPin == 27 || reqPin == 22 || reqPin == 4) {
+        return reqPin;
+    }
+    return DEFAULT_CYD_LED_PIN;
+#else
+    return (reqPin == 0) ? DEFAULT_LED_PIN : reqPin;
+#endif
+}
+
+void configureLedOutput(uint8_t reqPin) {
+    const uint8_t nextPin = sanitizeLedPin(reqPin);
+    if (nextPin == g_activePin && (g_rmtReady || g_rgbReady)) {
+        return;
+    }
+
+    if (g_rmtReady && g_rmtPin >= 0) {
+        rmtDeinit(g_rmtPin);
+        g_rmtReady = false;
+        g_rmtPin = -1;
+    }
+
+#ifdef CYD_2432S028R
+    if (nextPin == 0) {
+        ledcAttach(CYD_LED_R, 5000, 8);
+        ledcAttach(CYD_LED_G, 5000, 8);
+        ledcAttach(CYD_LED_B, 5000, 8);
+        ledcWrite(CYD_LED_R, 255);
+        ledcWrite(CYD_LED_G, 255);
+        ledcWrite(CYD_LED_B, 255);
+        g_rgbReady = true;
+        g_activePin = 0;
+        g_hasSentOnce = false;
+        return;
+    }
+    if (g_rgbReady) {
+        ledcWrite(CYD_LED_R, 255);
+        ledcWrite(CYD_LED_G, 255);
+        ledcWrite(CYD_LED_B, 255);
+        if (nextPin == CYD_LED_R) {
+            ledcDetach(CYD_LED_R);
+            g_rgbReady = false;
+        }
+    }
+#endif
+
+    g_rmtReady = rmtInit(nextPin, RMT_TX_MODE, RMT_MEM_NUM_BLOCKS_1, 10000000UL);
+    if (g_rmtReady) {
+        rmtSetEOT(nextPin, 0);
+        g_rmtPin = nextPin;
+    } else {
+        g_rmtPin = -1;
+    }
+    g_activePin = nextPin;
+    g_hasSentOnce = false;
+}
 
 void clearPixels() {
     memset(g_pixels, 0, sizeof(g_pixels));
 }
 
 void setPixel(uint8_t idx, uint8_t r, uint8_t g, uint8_t b, uint8_t briPct) {
-    if (idx >= NUM_LEDS) return;
+    if (idx >= g_ledCount) return;
     const uint16_t scale = constrain(briPct, 0, 80);
     g_pixels[idx][0] = static_cast<uint8_t>((static_cast<uint16_t>(r) * scale) / 100U);
     g_pixels[idx][1] = static_cast<uint8_t>((static_cast<uint16_t>(g) * scale) / 100U);
     g_pixels[idx][2] = static_cast<uint8_t>((static_cast<uint16_t>(b) * scale) / 100U);
 }
 
+void setPixelRaw(uint8_t idx, uint8_t r, uint8_t g, uint8_t b) {
+    if (idx >= g_ledCount) return;
+    g_pixels[idx][0] = r;
+    g_pixels[idx][1] = g;
+    g_pixels[idx][2] = b;
+}
+
 void fillAll(uint8_t r, uint8_t g, uint8_t b, uint8_t briPct) {
-    for (uint8_t i = 0; i < NUM_LEDS; ++i) {
+    for (uint8_t i = 0; i < g_ledCount; ++i) {
         setPixel(i, r, g, b, briPct);
+    }
+}
+
+void fadeAll(uint8_t decayDiv256) {
+    for (uint8_t i = 0; i < g_ledCount; ++i) {
+        g_pixels[i][0] = static_cast<uint8_t>((static_cast<uint16_t>(g_pixels[i][0]) * decayDiv256) >> 8);
+        g_pixels[i][1] = static_cast<uint8_t>((static_cast<uint16_t>(g_pixels[i][1]) * decayDiv256) >> 8);
+        g_pixels[i][2] = static_cast<uint8_t>((static_cast<uint16_t>(g_pixels[i][2]) * decayDiv256) >> 8);
     }
 }
 
@@ -53,16 +136,33 @@ void hsvToRgb(uint8_t h, uint8_t& r, uint8_t& g, uint8_t& b) {
 }
 
 void flushPixels(bool force = false) {
-    if (!g_rmtReady) return;
-    if (!force && g_hasSentOnce && memcmp(g_pixels, g_lastPixels, sizeof(g_pixels)) == 0) {
+    const size_t bytesUsed = static_cast<size_t>(g_ledCount) * 3U;
+    if (!force && g_hasSentOnce && memcmp(g_pixels, g_lastPixels, bytesUsed) == 0) {
         return;
     }
-    memcpy(g_lastPixels, g_pixels, sizeof(g_pixels));
+    memcpy(g_lastPixels, g_pixels, bytesUsed);
     g_hasSentOnce = true;
+
+#ifdef CYD_2432S028R
+    if (g_activePin == 0) {
+        uint8_t r = 0, g = 0, b = 0;
+        for (uint8_t i = 0; i < g_ledCount; ++i) {
+            if (g_pixels[i][0] > r) r = g_pixels[i][0];
+            if (g_pixels[i][1] > g) g = g_pixels[i][1];
+            if (g_pixels[i][2] > b) b = g_pixels[i][2];
+        }
+        ledcWrite(CYD_LED_R, 255 - r);
+        ledcWrite(CYD_LED_G, 255 - g);
+        ledcWrite(CYD_LED_B, 255 - b);
+        return;
+    }
+#endif
+
+    if (!g_rmtReady || g_rmtPin < 0) return;
 
     // WS2812B uses GRB byte order, MSB first, 100ns RMT tick (10 MHz)
     size_t s = 0;
-    for (uint8_t i = 0; i < NUM_LEDS; ++i) {
+    for (uint8_t i = 0; i < g_ledCount; ++i) {
         const uint8_t grb[3] = {g_pixels[i][1], g_pixels[i][0], g_pixels[i][2]};
         for (uint8_t c = 0; c < 3; ++c) {
             const uint8_t byteVal = grb[c];
@@ -82,57 +182,56 @@ void flushPixels(bool force = false) {
             }
         }
     }
-    rmtWrite(DEFAULT_LED_PIN, g_rmtSymbols, SYMBOLS_LEN, 40);
+    rmtWrite(g_rmtPin, g_rmtSymbols, static_cast<size_t>(g_ledCount) * 24U, 40);
 }
 
 void renderRadioVu(const RadioState& radio, uint8_t bri) {
     const uint8_t peak = max(radio.vuLeft, radio.vuRight);
-    const uint8_t lit = static_cast<uint8_t>(min<int>(NUM_LEDS, (peak * NUM_LEDS + 45) / 100));
+    const uint8_t lit = static_cast<uint8_t>(min<int>(g_ledCount, (static_cast<int>(peak) * g_ledCount + 45) / 100));
     clearPixels();
+    const uint8_t greenLim = max<uint8_t>(1, (g_ledCount * 45) / 100);
+    const uint8_t amberLim = max<uint8_t>(greenLim + 1, (g_ledCount * 80) / 100);
     for (uint8_t i = 0; i < lit; ++i) {
-        if (i < 2) setPixel(i, 30, 235, 90, bri);
-        else if (i < 4) setPixel(i, 255, 160, 0, bri);
+        if (i < greenLim) setPixel(i, 30, 235, 90, bri);
+        else if (i < amberLim) setPixel(i, 255, 160, 0, bri);
         else setPixel(i, 255, 30, 30, bri);
     }
 }
 
 void renderNightAmberBreath(uint32_t nowMs) {
-    // Calm simultaneous breathing warm amber on all 5 LEDs (4s period)
     const float wave = 0.5f * (1.0f - cosf((static_cast<float>(nowMs % 4000UL) / 4000.0f) * TWO_PI_F));
     const uint8_t r = static_cast<uint8_t>(10 + wave * 58.0f);
     const uint8_t g = static_cast<uint8_t>(3 + wave * 20.0f);
-    for (uint8_t i = 0; i < NUM_LEDS; ++i) {
-        g_pixels[i][0] = r;
-        g_pixels[i][1] = g;
-        g_pixels[i][2] = 0;
+    for (uint8_t i = 0; i < g_ledCount; ++i) {
+        setPixelRaw(i, r, g, 0);
     }
 }
 
 void renderAlarmLightning(uint32_t nowMs, uint8_t bri) {
     const uint32_t t = nowMs % 1100UL;
     const uint8_t alertBri = max<uint8_t>(bri, 65);
+    const uint8_t half = max<uint8_t>(1, g_ledCount / 2);
     clearPixels();
 
     if (t < 65) {
-        setPixel(0, 255, 255, 255, alertBri);
-        setPixel(1, 255, 255, 255, alertBri);
-        setPixel(2, 255, 255, 255, alertBri);
-        setPixel(3, 140, 200, 255, alertBri);
-        setPixel(4, 140, 200, 255, alertBri);
+        for (uint8_t i = 0; i < g_ledCount; ++i) {
+            if (i <= half) setPixel(i, 255, 255, 255, alertBri);
+            else setPixel(i, 140, 200, 255, alertBri);
+        }
     } else if (t < 125) {
         fillAll(18, 8, 45, alertBri);
     } else if (t < 205) {
         fillAll(255, 255, 255, alertBri);
     } else if (t < 350) {
         const uint8_t phase = static_cast<uint8_t>((t / 35UL) & 1U);
-        for (uint8_t i = 0; i < NUM_LEDS; ++i) {
+        for (uint8_t i = 0; i < g_ledCount; ++i) {
             if (((i + phase) & 1U) == 0) setPixel(i, 210, 235, 255, alertBri);
             else setPixel(i, 255, 35, 35, alertBri);
         }
     } else if (t >= 420 && t < 485) {
-        setPixel(2, 190, 230, 255, alertBri);
-        setPixel(3, 190, 230, 255, alertBri);
-        setPixel(4, 190, 230, 255, alertBri);
+        for (uint8_t i = half; i < g_ledCount; ++i) {
+            setPixel(i, 190, 230, 255, alertBri);
+        }
     } else if (t >= 485) {
         const float decay = 1.0f - static_cast<float>(t - 485UL) / 615.0f;
         const uint8_t rBri = static_cast<uint8_t>(alertBri * decay);
@@ -150,14 +249,13 @@ void renderWeatherEffect(uint32_t nowMs, const WeatherData& wx, uint8_t bri) {
 
     if (wx.wmoCode <= 1) {
         if (wx.isDay) {
-            // Clear sunny day: warm golden sun shimmer radiating from center LED 2
-            for (uint8_t i = 0; i < NUM_LEDS; ++i) {
-                const float dist = fabsf(static_cast<float>(i) - 2.0f);
-                const float shimmer = 0.45f + 0.55f * (0.5f + 0.5f * cosf(nowMs * 0.0045f - dist * 0.9f));
+            const float mid = (g_ledCount - 1) * 0.5f;
+            for (uint8_t i = 0; i < g_ledCount; ++i) {
+                const float dist = fabsf(static_cast<float>(i) - mid);
+                const float shimmer = 0.45f + 0.55f * (0.5f + 0.5f * cosf(nowMs * 0.0045f - dist * 0.6f));
                 setPixel(i, 255, 185, 22, max<uint8_t>(8, static_cast<uint8_t>(baseBri * shimmer)));
             }
         } else {
-            // Clear night: calm moonlight silver-blue slow breath
             const float w = 0.25f + 0.75f * 0.5f * (1.0f - cosf((static_cast<float>(nowMs % 3200UL) / 3200.0f) * TWO_PI_F));
             fillAll(100, 145, 255, max<uint8_t>(6, static_cast<uint8_t>(baseBri * w)));
         }
@@ -165,28 +263,26 @@ void renderWeatherEffect(uint32_t nowMs, const WeatherData& wx, uint8_t bri) {
     }
 
     if (wx.wmoCode <= 48) {
-        // Cloudy / Fog: drifting ice-blue cloud wave
-        for (uint8_t i = 0; i < NUM_LEDS; ++i) {
-            const float wave = 0.30f + 0.70f * (0.5f + 0.5f * sinf(nowMs * 0.0025f - i * 0.75f));
+        for (uint8_t i = 0; i < g_ledCount; ++i) {
+            const float wave = 0.30f + 0.70f * (0.5f + 0.5f * sinf(nowMs * 0.0025f - i * 0.55f));
             setPixel(i, 130, 195, 255, max<uint8_t>(6, static_cast<uint8_t>(baseBri * wave)));
         }
         return;
     }
 
     if ((wx.wmoCode >= 71 && wx.wmoCode <= 77) || wx.wmoCode == 85 || wx.wmoCode == 86) {
-        // Snow: icy-white base + pure-white twinkling sparkles every ~180ms
-        const uint32_t step = nowMs / 180UL;
-        const uint8_t sparkA = static_cast<uint8_t>((step * 3UL + 1UL) % NUM_LEDS);
-        const uint8_t sparkB = static_cast<uint8_t>((step * 7UL + 3UL) % NUM_LEDS);
-        for (uint8_t i = 0; i < NUM_LEDS; ++i) {
-            if (i == sparkA || i == sparkB) setPixel(i, 255, 255, 255, baseBri);
+        const uint32_t step = nowMs / 160UL;
+        const uint8_t sparkA = static_cast<uint8_t>((step * 3UL + 1UL) % g_ledCount);
+        const uint8_t sparkB = static_cast<uint8_t>((step * 7UL + 3UL) % g_ledCount);
+        const uint8_t sparkC = static_cast<uint8_t>((step * 11UL + 5UL) % g_ledCount);
+        for (uint8_t i = 0; i < g_ledCount; ++i) {
+            if (i == sparkA || i == sparkB || i == sparkC) setPixel(i, 255, 255, 255, baseBri);
             else setPixel(i, 140, 175, 220, max<uint8_t>(6, baseBri / 3));
         }
         return;
     }
 
     if (wx.wmoCode >= 95) {
-        // Thunderstorm: deep purple-indigo cloud + periodic lightning flashes every 1.8s
         const uint32_t cyc = nowMs % 1800UL;
         if (cyc < 60 || (cyc >= 120 && cyc < 185)) {
             fillAll(240, 245, 255, max<uint8_t>(baseBri, 60));
@@ -196,11 +292,10 @@ void renderWeatherEffect(uint32_t nowMs, const WeatherData& wx, uint8_t bri) {
         return;
     }
 
-    // Rain / Showers: deep rain-blue base + falling cyan raindrop sparkles every ~150ms
-    const uint32_t rStep = nowMs / 150UL;
-    const uint8_t dropA = static_cast<uint8_t>(rStep % NUM_LEDS);
-    const uint8_t dropB = static_cast<uint8_t>((rStep + 2UL) % NUM_LEDS);
-    for (uint8_t i = 0; i < NUM_LEDS; ++i) {
+    const uint32_t rStep = nowMs / 130UL;
+    const uint8_t dropA = static_cast<uint8_t>(rStep % g_ledCount);
+    const uint8_t dropB = static_cast<uint8_t>((rStep + max<uint8_t>(1, g_ledCount / 3)) % g_ledCount);
+    for (uint8_t i = 0; i < g_ledCount; ++i) {
         if (i == dropA || i == dropB) setPixel(i, 60, 210, 255, baseBri);
         else setPixel(i, 12, 42, 145, max<uint8_t>(6, baseBri / 3));
     }
@@ -211,37 +306,36 @@ void renderMarketEffect(uint32_t nowMs, const MarketData& mk, uint8_t focusRow, 
     const float chgs[5] = {mk.usdChg, mk.eurChg, mk.gbpChg, mk.gramChg, mk.onsChg};
     const float chg = chgs[active];
     const uint8_t mBri = max<uint8_t>(12, bri);
+    const float span = static_cast<float>(g_ledCount);
+    const float halfSpan = span * 0.5f;
 
     if (chg > 0.005f) {
-        // Rising trend: green comet sweeping LED 0 -> LED 4
-        const float pos = fmodf(static_cast<float>(nowMs) * 0.0055f, static_cast<float>(NUM_LEDS));
-        for (uint8_t i = 0; i < NUM_LEDS; ++i) {
+        const float pos = fmodf(static_cast<float>(nowMs) * 0.0055f * max(1.0f, span / 5.0f), span);
+        for (uint8_t i = 0; i < g_ledCount; ++i) {
             float d = fabsf(static_cast<float>(i) - pos);
-            if (d > 2.5f) d = static_cast<float>(NUM_LEDS) - d;
+            if (d > halfSpan) d = span - d;
             const float w = max(0.18f, 1.0f - d * 0.45f);
             setPixel(i, 20, 240, 75, max<uint8_t>(5, static_cast<uint8_t>(mBri * w)));
         }
     } else if (chg < -0.005f) {
-        // Falling trend: red comet sweeping LED 4 -> LED 0
-        const float pos = static_cast<float>(NUM_LEDS - 1) - fmodf(static_cast<float>(nowMs) * 0.0055f, static_cast<float>(NUM_LEDS));
-        for (uint8_t i = 0; i < NUM_LEDS; ++i) {
+        const float pos = (span - 1.0f) - fmodf(static_cast<float>(nowMs) * 0.0055f * max(1.0f, span / 5.0f), span);
+        for (uint8_t i = 0; i < g_ledCount; ++i) {
             float d = fabsf(static_cast<float>(i) - pos);
-            if (d > 2.5f) d = static_cast<float>(NUM_LEDS) - d;
+            if (d > halfSpan) d = span - d;
             const float w = max(0.18f, 1.0f - d * 0.45f);
             setPixel(i, 255, 25, 25, max<uint8_t>(5, static_cast<uint8_t>(mBri * w)));
         }
     } else {
-        // Neutral / TCMB static: soft gold strip with breathing active row index LED
         const float pulse = 0.35f + 0.65f * 0.5f * (1.0f - cosf((static_cast<float>(nowMs % 1000UL) / 1000.0f) * TWO_PI_F));
-        for (uint8_t i = 0; i < NUM_LEDS; ++i) {
-            if (i == active) setPixel(i, 255, 195, 30, max<uint8_t>(8, static_cast<uint8_t>(mBri * pulse)));
+        const uint8_t targetIdx = static_cast<uint8_t>((active * g_ledCount) / 5);
+        for (uint8_t i = 0; i < g_ledCount; ++i) {
+            if (i == targetIdx) setPixel(i, 255, 195, 30, max<uint8_t>(8, static_cast<uint8_t>(mBri * pulse)));
             else setPixel(i, 180, 130, 15, max<uint8_t>(5, mBri / 5));
         }
     }
 }
 
 void renderClockBreath(uint32_t nowMs, uint32_t ledColor, uint8_t bri) {
-    // Exact 1-second smooth breathing wave across all 5 LEDs
     const float phase = static_cast<float>(nowMs % 1000UL) / 1000.0f;
     const float breath = 0.14f + 0.86f * 0.5f * (1.0f - cosf(phase * TWO_PI_F));
     const uint8_t r = static_cast<uint8_t>((ledColor >> 16) & 0xFF);
@@ -249,21 +343,186 @@ void renderClockBreath(uint32_t nowMs, uint32_t ledColor, uint8_t bri) {
     const uint8_t b = static_cast<uint8_t>(ledColor & 0xFF);
     fillAll(r, g, b, max<uint8_t>(4, static_cast<uint8_t>(bri * breath)));
 }
+
+// WLED-inspired standalone effects
+void renderWledEffect(LedMode mode, uint32_t nowMs, uint32_t colorHex, uint8_t bri, uint8_t speed) {
+    const uint8_t cr = static_cast<uint8_t>((colorHex >> 16) & 0xFF);
+    const uint8_t cg = static_cast<uint8_t>((colorHex >> 8) & 0xFF);
+    const uint8_t cb = static_cast<uint8_t>(colorHex & 0xFF);
+    const float spd = constrain(speed, 10, 100) / 50.0f; // 0.2x .. 2.0x
+    const uint32_t tScaled = static_cast<uint32_t>(nowMs * spd);
+
+    switch (mode) {
+        case LedMode::SOLID: {
+            fillAll(cr, cg, cb, bri);
+            break;
+        }
+        case LedMode::BREATHE: {
+            const float w = 0.08f + 0.92f * 0.5f * (1.0f - cosf((static_cast<float>(tScaled % 2800UL) / 2800.0f) * TWO_PI_F));
+            fillAll(cr, cg, cb, max<uint8_t>(3, static_cast<uint8_t>(bri * w)));
+            break;
+        }
+        case LedMode::RAINBOW: {
+            const uint8_t hue = static_cast<uint8_t>((tScaled / 16UL) & 0xFF);
+            uint8_t r, g, b;
+            hsvToRgb(hue, r, g, b);
+            fillAll(r, g, b, bri);
+            break;
+        }
+        case LedMode::RAINBOW_CYCLE: {
+            const uint8_t baseHue = static_cast<uint8_t>((tScaled / 14UL) & 0xFF);
+            for (uint8_t i = 0; i < g_ledCount; ++i) {
+                uint8_t r, g, b;
+                hsvToRgb(static_cast<uint8_t>(baseHue + (i * 256U) / g_ledCount), r, g, b);
+                setPixel(i, r, g, b, bri);
+            }
+            break;
+        }
+        case LedMode::COLORWIPE: {
+            const uint16_t stepMs = static_cast<uint16_t>(max(25.0f, 95.0f / spd));
+            const uint16_t cycle = static_cast<uint16_t>(g_ledCount) * 2U;
+            const uint16_t pos = static_cast<uint16_t>((nowMs / stepMs) % cycle);
+            clearPixels();
+            if (pos < g_ledCount) {
+                for (uint8_t i = 0; i <= pos; ++i) setPixel(i, cr, cg, cb, bri);
+            } else {
+                const uint8_t offUpTo = static_cast<uint8_t>(pos - g_ledCount);
+                for (uint8_t i = offUpTo + 1; i < g_ledCount; ++i) setPixel(i, cr, cg, cb, bri);
+            }
+            break;
+        }
+        case LedMode::SCANNER: {
+            fadeAll(200);
+            if (g_ledCount == 1) {
+                setPixel(0, cr, cg, cb, bri);
+            } else {
+                const uint16_t period = (g_ledCount - 1) * 2U;
+                const uint16_t stepMs = static_cast<uint16_t>(max(22.0f, 80.0f / spd));
+                const uint16_t p = static_cast<uint16_t>((nowMs / stepMs) % period);
+                const uint8_t idx = (p < g_ledCount) ? static_cast<uint8_t>(p)
+                                                     : static_cast<uint8_t>(period - p);
+                setPixel(idx, cr, cg, cb, bri);
+            }
+            break;
+        }
+        case LedMode::COMET: {
+            fadeAll(190);
+            const uint16_t stepMs = static_cast<uint16_t>(max(20.0f, 70.0f / spd));
+            const uint8_t idx = static_cast<uint8_t>((nowMs / stepMs) % g_ledCount);
+            setPixel(idx, cr, cg, cb, bri);
+            break;
+        }
+        case LedMode::THEATER_CHASE: {
+            const uint16_t stepMs = static_cast<uint16_t>(max(45.0f, 160.0f / spd));
+            const uint8_t off = static_cast<uint8_t>((nowMs / stepMs) % 3U);
+            clearPixels();
+            for (uint8_t i = off; i < g_ledCount; i += 3) {
+                setPixel(i, cr, cg, cb, bri);
+            }
+            break;
+        }
+        case LedMode::FIRE_2012: {
+            const uint32_t interval = static_cast<uint32_t>(max(25.0f, 55.0f / spd));
+            if ((nowMs - g_fxStepMs) >= interval) {
+                g_fxStepMs = nowMs;
+                for (uint8_t i = 0; i < g_ledCount; ++i) {
+                    const uint8_t cool = static_cast<uint8_t>(rand() % (((55 * 10) / max<uint8_t>(1, g_ledCount)) + 2));
+                    g_heat[i] = (g_heat[i] > cool) ? static_cast<uint8_t>(g_heat[i] - cool) : 0;
+                }
+                for (int k = g_ledCount - 1; k >= 2; --k) {
+                    g_heat[k] = static_cast<uint8_t>((static_cast<uint16_t>(g_heat[k - 1]) + g_heat[k - 2] + g_heat[k - 2]) / 3U);
+                }
+                if ((rand() % 255) < 130) {
+                    const uint8_t y = static_cast<uint8_t>(rand() % min<uint8_t>(3, g_ledCount));
+                    g_heat[y] = static_cast<uint8_t>(min<int>(255, g_heat[y] + 150 + (rand() % 105)));
+                }
+            }
+            for (uint8_t j = 0; j < g_ledCount; ++j) {
+                const uint8_t t192 = static_cast<uint8_t>((static_cast<uint16_t>(g_heat[j]) * 191U) / 255U);
+                const uint8_t ramp = static_cast<uint8_t>((t192 & 0x3F) << 2);
+                uint8_t r = 0, g = 0, b = 0;
+                if (t192 > 0x80) {
+                    r = 255; g = 255; b = ramp;
+                } else if (t192 > 0x40) {
+                    r = 255; g = ramp; b = 0;
+                } else {
+                    r = ramp; g = 0; b = 0;
+                }
+                setPixel(j, r, g, b, bri);
+            }
+            break;
+        }
+        case LedMode::TWINKLE: {
+            fadeAll(215);
+            const uint32_t interval = static_cast<uint32_t>(max(35.0f, 110.0f / spd));
+            if ((nowMs - g_fxStepMs) >= interval) {
+                g_fxStepMs = nowMs;
+                const uint8_t idx = static_cast<uint8_t>(rand() % g_ledCount);
+                setPixel(idx, cr, cg, cb, bri);
+            }
+            break;
+        }
+        case LedMode::METEOR: {
+            for (uint8_t i = 0; i < g_ledCount; ++i) {
+                if ((rand() % 10) > 4) {
+                    g_pixels[i][0] = static_cast<uint8_t>((static_cast<uint16_t>(g_pixels[i][0]) * 185U) >> 8);
+                    g_pixels[i][1] = static_cast<uint8_t>((static_cast<uint16_t>(g_pixels[i][1]) * 185U) >> 8);
+                    g_pixels[i][2] = static_cast<uint8_t>((static_cast<uint16_t>(g_pixels[i][2]) * 185U) >> 8);
+                }
+            }
+            const uint32_t interval = static_cast<uint32_t>(max(22.0f, 65.0f / spd));
+            if ((nowMs - g_fxStepMs) >= interval) {
+                g_fxStepMs = nowMs;
+                const uint8_t pos = static_cast<uint8_t>(g_fxPhase % (g_ledCount + 6));
+                g_fxPhase = (g_fxPhase + 1) % (g_ledCount + 6);
+                if (pos < g_ledCount) {
+                    setPixel(pos, cr, cg, cb, bri);
+                }
+            }
+            break;
+        }
+        case LedMode::AURORA: {
+            for (uint8_t i = 0; i < g_ledCount; ++i) {
+                const float a = sinf(tScaled * 0.0022f + i * 0.45f);
+                const float bWave = cosf(tScaled * 0.0017f - i * 0.35f);
+                const uint8_t r = static_cast<uint8_t>(constrain(static_cast<int>((bWave + 1.0f) * 65.0f), 0, 150));
+                const uint8_t g = static_cast<uint8_t>(constrain(static_cast<int>((a + 1.0f) * 120.0f), 20, 255));
+                const uint8_t b = static_cast<uint8_t>(constrain(static_cast<int>((1.0f - a * 0.5f) * 140.0f), 40, 255));
+                setPixel(i, r, g, b, bri);
+            }
+            break;
+        }
+        case LedMode::STROBE: {
+            const uint16_t stepMs = static_cast<uint16_t>(max(45.0f, 140.0f / spd));
+            const uint8_t phase = static_cast<uint8_t>((nowMs / stepMs) % 4U);
+            const uint8_t half = max<uint8_t>(1, g_ledCount / 2);
+            clearPixels();
+            if (phase == 0) {
+                for (uint8_t i = 0; i < half; ++i) setPixel(i, 255, 18, 18, bri);
+            } else if (phase == 2) {
+                for (uint8_t i = half; i < g_ledCount; ++i) setPixel(i, 20, 95, 255, bri);
+            }
+            break;
+        }
+        default:
+            break;
+    }
+}
 } // namespace
 
 void ledInit(const DeviceConfig& cfg) {
-    (void)cfg;
-    g_rmtReady = rmtInit(DEFAULT_LED_PIN, RMT_TX_MODE, RMT_MEM_NUM_BLOCKS_1, 10000000UL);
-    if (g_rmtReady) {
-        rmtSetEOT(DEFAULT_LED_PIN, 0);
-        clearPixels();
-        flushPixels(true);
-    }
+    g_ledCount = constrain(cfg.ledCount, 1, MAX_LED_COUNT);
+    configureLedOutput(cfg.ledPin);
+    clearPixels();
+    flushPixels(true);
 }
 
 void ledUpdateConfig(const DeviceConfig& cfg) {
-    (void)cfg;
+    g_ledCount = constrain(cfg.ledCount, 1, MAX_LED_COUNT);
+    configureLedOutput(cfg.ledPin);
+    clearPixels();
     g_hasSentOnce = false;
+    flushPixels(true);
 }
 
 void ledTriggerTest() {
@@ -272,7 +531,7 @@ void ledTriggerTest() {
 
 void ledShowOtaProgress(uint8_t pct) {
     clearPixels();
-    const uint8_t lit = static_cast<uint8_t>(min<int>(NUM_LEDS, (static_cast<int>(pct) * NUM_LEDS + 19) / 100));
+    const uint8_t lit = static_cast<uint8_t>(min<int>(g_ledCount, (static_cast<int>(pct) * g_ledCount + 99) / 100));
     for (uint8_t i = 0; i < lit; ++i) {
         setPixel(i, 40, 140, 255, 45);
     }
@@ -288,9 +547,9 @@ void ledTick(uint32_t nowMs, const DeviceConfig& cfg, PageId page, bool alarmRin
     // 1) Interactive rainbow test (2.6s)
     if (nowMs < g_testUntilMs) {
         const uint8_t baseHue = static_cast<uint8_t>((nowMs / 10) & 0xFF);
-        for (uint8_t i = 0; i < NUM_LEDS; ++i) {
+        for (uint8_t i = 0; i < g_ledCount; ++i) {
             uint8_t r, g, b;
-            hsvToRgb(static_cast<uint8_t>(baseHue + i * 42), r, g, b);
+            hsvToRgb(static_cast<uint8_t>(baseHue + (i * 256U) / g_ledCount), r, g, b);
             setPixel(i, r, g, b, max<uint8_t>(cfg.ledBrightness, 35));
         }
         flushPixels();
@@ -313,16 +572,8 @@ void ledTick(uint32_t nowMs, const DeviceConfig& cfg, PageId page, bool alarmRin
         return;
     }
 
-    // 4) Manual fixed modes
+    // 4) Manual fixed / WLED effects
     const LedMode mode = static_cast<LedMode>(cfg.ledMode);
-    if (mode == LedMode::SOLID) {
-        const uint8_t r = static_cast<uint8_t>((cfg.ledColor >> 16) & 0xFF);
-        const uint8_t g = static_cast<uint8_t>((cfg.ledColor >> 8) & 0xFF);
-        const uint8_t b = static_cast<uint8_t>(cfg.ledColor & 0xFF);
-        fillAll(r, g, b, bri);
-        flushPixels();
-        return;
-    }
     if (mode == LedMode::NIGHT || page == PageId::NIGHT) {
         renderNightAmberBreath(nowMs);
         flushPixels();
@@ -334,9 +585,13 @@ void ledTick(uint32_t nowMs, const DeviceConfig& cfg, PageId page, bool alarmRin
         flushPixels();
         return;
     }
+    if (mode != LedMode::AUTO) {
+        renderWledEffect(mode, nowMs, cfg.ledColor, bri, cfg.ledSpeed);
+        flushPixels();
+        return;
+    }
 
     // 5) AUTO smart state machine
-    // 5a) Pomodoro Countdown / Focus active
     if (pomo.running && pomo.totalSec > 0) {
         clearPixels();
         if (pomo.onBreak) {
@@ -345,9 +600,9 @@ void ledTick(uint32_t nowMs, const DeviceConfig& cfg, PageId page, bool alarmRin
             fillAll(32, 180, 255, max<uint8_t>(8, bBri));
         } else {
             const uint32_t pct = (static_cast<uint32_t>(pomo.remainingSec) * 100UL) / pomo.totalSec;
-            const uint8_t lit = static_cast<uint8_t>(max<uint32_t>(1, (pct * NUM_LEDS + 99) / 100));
+            const uint8_t lit = static_cast<uint8_t>(max<uint32_t>(1, (pct * g_ledCount + 99) / 100));
             const bool critical = (pomo.remainingSec <= 10) && (((nowMs / 250) & 1U) == 0);
-            for (uint8_t i = 0; i < min<uint8_t>(lit, NUM_LEDS); ++i) {
+            for (uint8_t i = 0; i < min<uint8_t>(lit, g_ledCount); ++i) {
                 if (pct > 50) setPixel(i, 35, 220, 95, bri);
                 else if (pct > 20) setPixel(i, 255, 165, 0, bri);
                 else if (!critical) setPixel(i, 255, 30, 30, bri);
@@ -357,38 +612,38 @@ void ledTick(uint32_t nowMs, const DeviceConfig& cfg, PageId page, bool alarmRin
         return;
     }
 
-    // 5b) Internet Radio VU Meter
     if (radio.isPlaying) {
         renderRadioVu(radio, bri);
         flushPixels();
         return;
     }
 
-    // 5c) Wi-Fi Disconnected warning sweep
     if (!wifiOk) {
         clearPixels();
-        const uint8_t pos = static_cast<uint8_t>((nowMs / 180) % (NUM_LEDS * 2 - 2));
-        const uint8_t idx = (pos < NUM_LEDS) ? pos : static_cast<uint8_t>(NUM_LEDS * 2 - 2 - pos);
-        setPixel(idx, 255, 170, 0, bri);
+        if (g_ledCount == 1) {
+            if (((nowMs / 250) & 1U) == 0) setPixel(0, 255, 170, 0, bri);
+        } else {
+            const uint16_t period = (g_ledCount - 1) * 2U;
+            const uint16_t pos = static_cast<uint16_t>((nowMs / 120UL) % period);
+            const uint8_t idx = (pos < g_ledCount) ? static_cast<uint8_t>(pos) : static_cast<uint8_t>(period - pos);
+            setPixel(idx, 255, 170, 0, bri);
+        }
         flushPixels();
         return;
     }
 
-    // 5d) Weather page -> Weather-reactive effects
     if (page == PageId::WEATHER) {
         renderWeatherEffect(nowMs, wx, bri);
         flushPixels();
         return;
     }
 
-    // 5e) Market page -> Row-by-row rise/fall effect
     if (page == PageId::MARKET && mk.valid) {
         renderMarketEffect(nowMs, mk, marketFocusRow, bri);
         flushPixels();
         return;
     }
 
-    // 5f) Clock screen & other idle screens -> 1-second breathing wave
     renderClockBreath(nowMs, cfg.ledColor, bri);
     flushPixels();
 }

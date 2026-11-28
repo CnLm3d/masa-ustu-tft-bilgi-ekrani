@@ -1,4 +1,5 @@
 #include "audio_radio.h"
+#include "battery.h"
 #include "config.h"
 #include "fonts/SegoeUI14TR.h"
 #include "fonts/SegoeUIBold18TR.h"
@@ -63,6 +64,14 @@ bool g_ringInvert = false;
 // Night mode wake override (touch wakes for 2 minutes)
 uint32_t g_nightWakeUntilMs = 0;
 
+void setBacklight(uint8_t level) {
+#ifdef CYD_2432S028R
+    ledcWrite(CYD_BL_PIN, level);
+#else
+    (void)level;
+#endif
+}
+
 void showSplash(const char* subText) {
     tft.fillScreen(COL_BG);
     tft.fillRoundRect(SX(24), SY(52), SCREEN_W - SX(48), SY(136), SR(12), COL_SURFACE);
@@ -71,7 +80,7 @@ void showSplash(const char* subText) {
     tft.loadFont(SegoeUIBold18TR);
     tft.setTextDatum(MC_DATUM);
     tft.setTextColor(COL_ACCENT, COL_SURFACE);
-    tft.drawString("ESP32 DeskHub v5.0", SCREEN_W / 2, SY(102));
+    tft.drawString("ESP32 DeskHub v5.1", SCREEN_W / 2, SY(102));
     tft.unloadFont();
 
     tft.loadFont(SegoeUI14TR);
@@ -121,6 +130,7 @@ void enterPage(PageId nextPage) {
     g_autoCycleLastMs = millis();
     g_dirty = true;
     webUiSetActivePage(g_page);
+    setBacklight(g_page == PageId::NIGHT ? 24 : 255);
     if (g_page == PageId::CLOCK) {
         uiClockEnter(tft, g_cfg, g_wx);
         g_dirty = false;
@@ -289,7 +299,7 @@ void handleTouchEvent(const TouchEvent& ev, uint32_t now) {
     }
 
     // 6) Top bar contextual right pill
-    if (RECT_TOP_PILL.contains(ev.x, ev.y)) {
+    if (uiGetTopPillRect().contains(ev.x, ev.y)) {
         if (g_page == PageId::CLOCK) {
             g_cfg.clockTheme = (g_cfg.clockTheme + 1) % static_cast<uint8_t>(ClockTheme::COUNT);
             saveConfig(g_cfg);
@@ -471,9 +481,11 @@ void handleWebAction(const WebAction& act) {
         enterPage(g_page);
     } else if (act.type == WebActionType::APPLY_ROTATION) {
         tft.setRotation(g_cfg.rotation);
+        touchSetRotation(g_cfg.rotation);
         enterPage(g_page);
     } else if (act.type == WebActionType::CONFIG_UPDATED) {
         uiSetLightTheme(g_cfg.lightTheme);
+        batterySetEnabled(g_cfg.batteryEnabled);
         g_dirty = true;
         if (g_page == PageId::CLOCK || g_page == PageId::MENU || g_page == PageId::SETTINGS) {
             enterPage(g_page);
@@ -502,16 +514,27 @@ void setup() {
     Serial.begin(115200);
     loadConfig(g_cfg);
     uiSetLightTheme(g_cfg.lightTheme);
+    batteryInit(g_cfg.batteryEnabled);
     ledInit(g_cfg);
     webUiSetOtaCallback(onOtaProgress);
 
+#ifdef CYD_2432S028R
+    ledcAttach(CYD_BL_PIN, 5000, 8);
+    setBacklight(255);
+#endif
+
     tft.init();
     tft.setRotation(g_cfg.rotation);
+    touchInit(g_cfg.rotation);
     tft.fillScreen(COL_BG);
 
     uint16_t cal[5] = {0};
     if (loadTouchCal(cal)) {
+#ifdef CYD_2432S028R
+        touchSetCal(cal);
+#else
         tft.setTouch(cal);
+#endif
     } else {
         runTouchCalibration(tft);
     }
@@ -546,6 +569,7 @@ void loop() {
     handleWebAction(webUiPollAction());
 
     handleTouchEvent(touchPoll(tft), now);
+    batteryTick(now);
 
     // 5x WS2812B LED status & visualizer update
     ledTick(now, g_cfg, g_page, g_ringingIdx >= 0, g_pomo, g_radio, g_wx, g_mk, g_marketFocusRow, netIsWifiConnected());

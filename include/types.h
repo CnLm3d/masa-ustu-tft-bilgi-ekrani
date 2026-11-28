@@ -39,10 +39,22 @@ enum class NewsTopic : uint8_t {
 
 enum class LedMode : uint8_t {
     AUTO = 0,
-    RADIO_VU = 1,
-    SOLID = 2,
-    NIGHT = 3,
-    OFF = 4,
+    SOLID = 1,
+    BREATHE = 2,
+    RAINBOW = 3,
+    RAINBOW_CYCLE = 4,
+    COLORWIPE = 5,
+    SCANNER = 6,
+    COMET = 7,
+    THEATER_CHASE = 8,
+    FIRE_2012 = 9,
+    TWINKLE = 10,
+    METEOR = 11,
+    AURORA = 12,
+    STROBE = 13,
+    RADIO_VU = 14,
+    NIGHT = 15,
+    OFF = 16,
     COUNT
 };
 
@@ -83,9 +95,13 @@ struct DeviceConfig {
     uint8_t buzzerPin;
     uint8_t volume;
     bool ledEnabled;
+    uint8_t ledPin;        // CYD: 0=Onboard RGB, 27/22/4=WS2812B
+    uint8_t ledCount;      // 1..60
+    uint8_t ledSpeed;      // 10..100
     uint8_t ledBrightness; // 10..80 (%)
     uint8_t ledMode;       // LedMode
-    uint32_t ledColor;     // 0xRRGGBB for SOLID mode
+    uint32_t ledColor;     // 0xRRGGBB for SOLID / WLED effects
+    bool batteryEnabled;
     uint8_t radioStationCount;
     uint8_t radioActiveIdx;
     RadioStation radioStations[MAX_RADIO_STATIONS];

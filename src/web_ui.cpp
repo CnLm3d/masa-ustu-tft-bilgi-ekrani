@@ -11,10 +11,12 @@
 #endif
 #include "web_ui.h"
 #include "audio_radio.h"
+#include "battery.h"
 #include "config.h"
 #include "led_strip.h"
 #include "net_services.h"
 #include "storage_portal.h"
+#include "tr_cities.h"
 
 namespace {
 WebServer g_web(80);
@@ -82,10 +84,12 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
 <body>
 <div class="wrap">
   <div class="hdr">
-    <h1>ESP32 DeskHub v5.0 • Kontrol Paneli</h1>
+    <h1>ESP32 DeskHub v5.1 • Kontrol Paneli</h1>
     <div class="pills">
+      <span class="pill" id="pSsid">Ağ: ...</span>
       <span class="pill" id="pIp">IP: ...</span>
       <span class="pill" id="pRssi">Wi-Fi: ...</span>
+      <span class="pill" id="pBat">Batarya: ...</span>
       <span class="pill" id="pHeap">RAM: ...</span>
     </div>
   </div>
@@ -134,24 +138,53 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     </div>
 
     <div class="card">
-      <h2>5× Adreslenebilir LED (WS2812B · GPIO 4)</h2>
+      <h2>LED &amp; WLED Efekt Kontrolü <span id="ledMaBadge" style="color:var(--amb);font-size:12px;">5 LED</span></h2>
       <div class="row">
-        <div><label>LED Bildirimleri</label><select id="ledEn"><option value="1">Açık</option><option value="0">Kapalı</option></select></div>
-        <div><label>Çalışma Modu</label>
-          <select id="ledMode">
-            <option value="0">Otomatik (Alarm / Sayaç / Radyo / Hava)</option>
-            <option value="1">Sadece Radyo VU</option>
-            <option value="2">Sabit Renk</option>
-            <option value="3">Gece Amber</option>
-            <option value="4">Kapalı</option>
+        <div><label>LED Çıkışı</label>
+          <select id="ledPin">)rawliteral"
+#ifdef CYD_2432S028R
+            "<option value=\"0\">CYD Dahili RGB (4/16/17)</option>"
+            "<option value=\"27\">Harici WS2812B (GPIO 27 · CN1)</option>"
+            "<option value=\"22\">Harici WS2812B (GPIO 22 · P3)</option>"
+            "<option value=\"4\">Harici WS2812B (GPIO 4)</option>"
+#else
+            "<option value=\"4\">WS2812B Şerit (GPIO 4)</option>"
+            "<option value=\"1\">WS2812B Şerit (GPIO 1)</option>"
+#endif
+            R"rawliteral(
           </select>
         </div>
+        <div style="max-width:105px;"><label>LED Sayısı (1–60)</label><input id="ledCnt" type="number" min="1" max="60" value="5" oninput="updLedMa()"></div>
+        <div style="max-width:95px;"><label>Durum</label><select id="ledEn"><option value="1">Açık</option><option value="0">Kapalı</option></select></div>
       </div>
+      <label>WLED Efekt Seçimi</label>
+      <select id="ledMode">
+        <option value="0">0: Otomatik Akıllı (Alarm / Sayaç / Radyo / Hava)</option>
+        <option value="1">1: Solid (Sabit Renk)</option>
+        <option value="2">2: Breathe (Nefes)</option>
+        <option value="3">3: Rainbow (Gökkuşağı)</option>
+        <option value="4">4: Rainbow Cycle (Dönen Gökkuşağı)</option>
+        <option value="5">5: Colorwipe (Renk Süpürme)</option>
+        <option value="6">6: Scanner / Larson (KITT)</option>
+        <option value="7">7: Comet (Kuyruklu Yıldız)</option>
+        <option value="8">8: Theater Chase (Tiyatro)</option>
+        <option value="9">9: Fire 2012 (Alev Simülasyonu)</option>
+        <option value="10">10: Twinkle (Pırıltı)</option>
+        <option value="11">11: Meteor Rain (Meteor)</option>
+        <option value="12">12: Aurora (Kuzey Işıkları)</option>
+        <option value="13">13: Police / Strobe (Çakar)</option>
+        <option value="14">14: Sadece Radyo VU</option>
+        <option value="15">15: Gece Amber</option>
+        <option value="16">16: Kapalı</option>
+      </select>
       <div class="row" style="margin-top:6px;">
         <div style="flex:2;"><label>Parlaklık Limiti: <span id="ledBriLbl">%40</span></label>
-          <input id="ledBri" type="range" min="10" max="80" value="40" oninput="document.getElementById('ledBriLbl').textContent='%'+this.value">
+          <input id="ledBri" type="range" min="10" max="80" value="40" oninput="document.getElementById('ledBriLbl').textContent='%'+this.value;updLedMa()">
         </div>
-        <div><label>Sabit Renk</label><input id="ledCol" type="color" value="#3893ff" style="height:36px;padding:2px;"></div>
+        <div style="flex:2;"><label>Efekt Hızı: <span id="ledSpdLbl">%60</span></label>
+          <input id="ledSpd" type="range" min="10" max="100" value="60" oninput="document.getElementById('ledSpdLbl').textContent='%'+this.value">
+        </div>
+        <div><label>Ana Renk</label><input id="ledCol" type="color" value="#3893ff" style="height:36px;padding:2px;"></div>
       </div>
       <div class="row">
         <button class="btn amb" onclick="testLed()">Gökkuşağı Testi</button>
@@ -178,17 +211,27 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
     </div>
 
     <div class="card">
-      <h2>Hava Durumu, Haber &amp; Dünya Saatleri</h2>
+      <h2>Hava Durumu (81 İl), Haber &amp; Batarya</h2>
+      <label>İl Seçimi (Türkiye — 81 İl)</label>
+      <select id="citySel" onchange="pickTrCity()"></select>
       <div class="row">
         <div><label>Şehir Adı</label><input id="city"></div>
-        <div><label>Enlem</label><input id="lat"></div>
-        <div><label>Boylam</label><input id="lon"></div>
+        <div><label>Enlem (İsteğe bağlı)</label><input id="lat" placeholder="Otomatik"></div>
+        <div><label>Boylam (İsteğe bağlı)</label><input id="lon" placeholder="Otomatik"></div>
       </div>
-      <label>Google Haber Kategorisi</label>
-      <select id="topic">
-        <option value="0">Gündem</option><option value="1">Teknoloji</option>
-        <option value="2">Ekonomi</option><option value="3">Bilim</option><option value="4">Spor</option>
-      </select>
+      <div class="row">
+        <div>
+          <label>Google Haber Kategorisi</label>
+          <select id="topic">
+            <option value="0">Gündem</option><option value="1">Teknoloji</option>
+            <option value="2">Ekonomi</option><option value="3">Bilim</option><option value="4">Spor</option>
+          </select>
+        </div>
+        <div>
+          <label>Batarya Ölçümü (CYD GPIO 35)</label>
+          <select id="batEn"><option value="1">Açık (100k/100k Bölücü)</option><option value="0">Kapalı (USB Modu)</option></select>
+        </div>
+      </div>
       <label>4 Dünya Şehri (Ad / UTC Dakika Farkı, ör. İstanbul=180)</label>
       <div id="worldBox"></div>
       <button class="btn ok" onclick="saveAll()">Tüm Ayarları Kaydet &amp; Uygula</button>
@@ -248,11 +291,52 @@ function renderRadio(s){
   });
 }
 
+let trCities=[];
+
+function updLedMa(){
+  const c=Math.max(1,Math.min(60,parseInt(document.getElementById('ledCnt').value||5)));
+  const b=parseInt(document.getElementById('ledBri').value||40);
+  const p=parseInt(document.getElementById('ledPin').value||0);
+  const ma=p===0?Math.round(60*b/100):Math.round(c*60*b/100);
+  document.getElementById('ledMaBadge').textContent=c+' LED • ~'+ma+' mA';
+}
+
+async function ensureCities(){
+  if(trCities.length) return;
+  try{
+    const r=await fetch('/api/cities');
+    trCities=await r.json();
+    const sel=document.getElementById('citySel'); sel.innerHTML='';
+    const opt0=document.createElement('option'); opt0.value=''; opt0.textContent='-- 81 İl İçinden Seç --';
+    sel.appendChild(opt0);
+    trCities.forEach(c=>{
+      const o=document.createElement('option');
+      o.value=c[1]; o.dataset.lat=c[2]; o.dataset.lon=c[3];
+      o.textContent=String(c[0]).padStart(2,'0')+' - '+c[1];
+      sel.appendChild(o);
+    });
+  }catch(e){}
+}
+
+function pickTrCity(){
+  const sel=document.getElementById('citySel');
+  const o=sel.options[sel.selectedIndex];
+  if(!o||!o.value) return;
+  document.getElementById('city').value=o.value;
+  document.getElementById('lat').value='';
+  document.getElementById('lon').value='';
+  document.getElementById('lat').placeholder='Otomatik ('+o.dataset.lat+')';
+  document.getElementById('lon').placeholder='Otomatik ('+o.dataset.lon+')';
+}
+
 async function loadState(fillForms){
+  await ensureCities();
   const r=await fetch('/api/state');
   state=await r.json();
+  document.getElementById('pSsid').textContent='Ağ: '+(state.ssid||'--');
   document.getElementById('pIp').textContent='IP: '+state.ip;
   document.getElementById('pRssi').textContent='Wi-Fi: '+state.rssi+' dBm';
+  document.getElementById('pBat').textContent=state.batEn?(state.batOk?('Batarya: %'+state.batPct+' ('+state.batV.toFixed(2)+'V)'):'Güç: USB'):'Batarya: Kapalı';
   document.getElementById('pHeap').textContent='Boş RAM: '+Math.round(state.heap/1024)+' KB';
   document.getElementById('curThemeLbl').textContent=THEMES[state.theme]||'';
   document.documentElement.setAttribute('data-theme',state.light?'light':'dark');
@@ -287,10 +371,15 @@ async function loadState(fillForms){
   if(!fillForms) return;
 
   document.getElementById('ledEn').value=state.led.en?'1':'0';
+  document.getElementById('ledPin').value=String(state.led.pin||0);
+  document.getElementById('ledCnt').value=state.led.cnt||5;
+  document.getElementById('ledSpd').value=state.led.spd||60;
+  document.getElementById('ledSpdLbl').textContent='%'+(state.led.spd||60);
   document.getElementById('ledMode').value=String(state.led.mode);
   document.getElementById('ledBri').value=state.led.bri;
   document.getElementById('ledBriLbl').textContent='%'+state.led.bri;
   document.getElementById('ledCol').value=state.led.col||'#3893ff';
+  updLedMa();
 
   const ab=document.getElementById('alarmBox'); ab.innerHTML='';
   state.alarms.forEach((a,i)=>{
@@ -309,9 +398,11 @@ async function loadState(fillForms){
   document.getElementById('rot').value=String(state.rot);
   document.getElementById('buzz').value=state.buzz;
   document.getElementById('city').value=state.city;
-  document.getElementById('lat').value=state.lat;
-  document.getElementById('lon').value=state.lon;
+  document.getElementById('citySel').value=state.city;
+  document.getElementById('lat').value=state.lat?state.lat.toFixed(4):'';
+  document.getElementById('lon').value=state.lon?state.lon.toFixed(4):'';
   document.getElementById('topic').value=String(state.topic);
+  document.getElementById('batEn').value=state.batEn?'1':'0';
 
   const wb=document.getElementById('worldBox'); wb.innerHTML='';
   state.world.forEach((w,i)=>{
@@ -344,6 +435,9 @@ async function testLed(){await fetch('/api/led?test=1',{method:'POST'});toast('L
 async function saveLed(){
   const body={
     en:document.getElementById('ledEn').value==='1',
+    pin:parseInt(document.getElementById('ledPin').value||0),
+    cnt:parseInt(document.getElementById('ledCnt').value||5),
+    spd:parseInt(document.getElementById('ledSpd').value||60),
     mode:parseInt(document.getElementById('ledMode').value),
     bri:parseInt(document.getElementById('ledBri').value),
     col:document.getElementById('ledCol').value
@@ -366,11 +460,14 @@ function uploadOta(){
   x.send(fd);
 }
 async function saveAll(){
+  const latV=parseFloat(document.getElementById('lat').value);
+  const lonV=parseFloat(document.getElementById('lon').value);
   const body={
     city:document.getElementById('city').value,
-    lat:parseFloat(document.getElementById('lat').value),
-    lon:parseFloat(document.getElementById('lon').value),
+    lat:isNaN(latV)?0:latV,
+    lon:isNaN(lonV)?0:lonV,
     topic:parseInt(document.getElementById('topic').value),
+    batEn:document.getElementById('batEn').value==='1',
     rot:parseInt(document.getElementById('rot').value),
     nightEn:document.getElementById('nightEn').value==='1',
     nightS:parseInt(document.getElementById('nightS').value),
@@ -402,9 +499,14 @@ void handleState() {
     radioCopyState(rd);
 
     JsonDocument doc;
+    doc["ssid"] = (WiFi.status() == WL_CONNECTED && WiFi.SSID().length() > 0) ? WiFi.SSID() : g_cfgPtr->ssid;
     doc["ip"] = WiFi.localIP().toString();
     doc["rssi"] = netGetRssi();
     doc["heap"] = ESP.getFreeHeap();
+    doc["batEn"] = g_cfgPtr->batteryEnabled;
+    doc["batOk"] = batteryHasReading();
+    doc["batPct"] = batteryGetPercent();
+    doc["batV"] = batteryGetVoltage();
     doc["theme"] = g_cfgPtr->clockTheme;
     doc["page"] = static_cast<uint8_t>(g_activePage);
     doc["light"] = g_cfgPtr->lightTheme;
@@ -422,6 +524,9 @@ void handleState() {
 
     JsonObject led = doc["led"].to<JsonObject>();
     led["en"] = g_cfgPtr->ledEnabled;
+    led["pin"] = g_cfgPtr->ledPin;
+    led["cnt"] = g_cfgPtr->ledCount;
+    led["spd"] = g_cfgPtr->ledSpeed;
     led["bri"] = g_cfgPtr->ledBrightness;
     led["mode"] = g_cfgPtr->ledMode;
     char colHex[10];
@@ -583,6 +688,14 @@ void handleLed() {
         return;
     }
     g_cfgPtr->ledEnabled = doc["en"] | g_cfgPtr->ledEnabled;
+    const uint8_t reqPin = static_cast<uint8_t>(doc["pin"] | g_cfgPtr->ledPin);
+#ifdef CYD_2432S028R
+    if (reqPin == 0 || reqPin == 27 || reqPin == 22 || reqPin == 4) g_cfgPtr->ledPin = reqPin;
+#else
+    g_cfgPtr->ledPin = reqPin;
+#endif
+    g_cfgPtr->ledCount = static_cast<uint8_t>(constrain(static_cast<int>(doc["cnt"] | g_cfgPtr->ledCount), 1, MAX_LED_COUNT));
+    g_cfgPtr->ledSpeed = static_cast<uint8_t>(constrain(static_cast<int>(doc["spd"] | g_cfgPtr->ledSpeed), 10, 100));
     g_cfgPtr->ledMode = static_cast<uint8_t>(doc["mode"] | g_cfgPtr->ledMode) % static_cast<uint8_t>(LedMode::COUNT);
     g_cfgPtr->ledBrightness = static_cast<uint8_t>(constrain(static_cast<int>(doc["bri"] | g_cfgPtr->ledBrightness), 10, 80));
     const char* colStr = doc["col"] | "";
@@ -606,9 +719,16 @@ void handleConfigPost() {
     const uint8_t oldRot = g_cfgPtr->rotation;
     const char* city = doc["city"] | g_cfgPtr->city;
     strlcpy(g_cfgPtr->city, city, sizeof(g_cfgPtr->city));
-    g_cfgPtr->lat = doc["lat"] | g_cfgPtr->lat;
-    g_cfgPtr->lon = doc["lon"] | g_cfgPtr->lon;
+    const float reqLat = doc["lat"] | 0.0f;
+    const float reqLon = doc["lon"] | 0.0f;
+    if (reqLat != 0.0f && reqLon != 0.0f) {
+        g_cfgPtr->lat = reqLat;
+        g_cfgPtr->lon = reqLon;
+    } else {
+        resolveTrCityCoords(g_cfgPtr->city, g_cfgPtr->lat, g_cfgPtr->lon);
+    }
     g_cfgPtr->newsTopic = (doc["topic"] | g_cfgPtr->newsTopic) % static_cast<uint8_t>(NewsTopic::COUNT);
+    g_cfgPtr->batteryEnabled = doc["batEn"] | g_cfgPtr->batteryEnabled;
 
     uint8_t rot = doc["rot"] | g_cfgPtr->rotation;
     g_cfgPtr->rotation = (rot == 3) ? 3 : 1;
@@ -675,6 +795,24 @@ void handleUiQuick() {
     g_web.send(200, "text/plain", "OK");
 }
 
+void handleCities() {
+    String out = "[";
+    for (size_t i = 0; i < 81; ++i) {
+        if (i > 0) out += ",";
+        out += "[";
+        out += String(TR_CITIES[i].plate);
+        out += ",\"";
+        out += TR_CITIES[i].name;
+        out += "\",";
+        out += String(TR_CITIES[i].lat, 4);
+        out += ",";
+        out += String(TR_CITIES[i].lon, 4);
+        out += "]";
+    }
+    out += "]";
+    g_web.send(200, "application/json; charset=utf-8", out);
+}
+
 #if HAS_WIFI_OTA
 void handleOtaUpload() {
     HTTPUpload& up = g_web.upload();
@@ -732,6 +870,7 @@ void webUiStart(DeviceConfig& cfg) {
     if (!g_routesRegistered) {
         g_web.on("/", HTTP_GET, []() { g_web.send_P(200, "text/html; charset=utf-8", WEB_UI_HTML); });
         g_web.on("/api/state", HTTP_GET, handleState);
+        g_web.on("/api/cities", HTTP_GET, handleCities);
         g_web.on("/api/theme", HTTP_POST, handleTheme);
         g_web.on("/api/page", HTTP_POST, handlePage);
         g_web.on("/api/ui", HTTP_POST, handleUiQuick);

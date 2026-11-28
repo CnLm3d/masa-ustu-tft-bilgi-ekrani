@@ -22,6 +22,22 @@ constexpr uint16_t TOUCH_THRESHOLD   = 350;
 constexpr uint32_t TOUCH_COOLDOWN_MS = 180;
 constexpr int16_t  SWIPE_MIN_PX      = SX(48);
 
+#ifdef CYD_2432S028R
+// Cheap Yellow Display (ESP32-2432S028R) hardware pins
+constexpr int8_t CYD_TOUCH_CLK  = 25;
+constexpr int8_t CYD_TOUCH_MISO = 39;
+constexpr int8_t CYD_TOUCH_MOSI = 32;
+constexpr int8_t CYD_TOUCH_CS   = 33;
+constexpr int8_t CYD_TOUCH_IRQ  = 36;
+constexpr int8_t CYD_BL_PIN     = 21;
+constexpr int8_t CYD_LED_R      = 4;   // Active LOW
+constexpr int8_t CYD_LED_G      = 16;  // Active LOW
+constexpr int8_t CYD_LED_B      = 17;  // Active LOW
+constexpr int8_t CYD_LDR_PIN    = 34;
+constexpr int8_t CYD_BAT_ADC_PIN = 35; // Optional external 100k/100k LiPo divider on P3
+constexpr uint8_t DEFAULT_CYD_LED_PIN = 0; // 0 = CYD onboard RGB LED
+#endif
+
 // Layout bars
 constexpr int16_t TOP_BAR_H = SY(24);
 constexpr int16_t NAV_BAR_Y = SY(210);
@@ -44,7 +60,9 @@ constexpr int8_t PIN_I2S_DOUT = 22;
 #endif
 constexpr uint8_t DEFAULT_LED_PIN        = LED_STRIP_PIN;
 constexpr uint8_t DEFAULT_LED_COUNT      = 5;
+constexpr uint8_t MAX_LED_COUNT          = 60;
 constexpr uint8_t DEFAULT_LED_BRIGHTNESS = 40;
+constexpr uint8_t DEFAULT_LED_SPEED      = 60;
 
 // Optional passive buzzer GPIO (0 = disabled, I2S chime used on PCM5102A by default)
 constexpr uint8_t DEFAULT_BUZZER_PIN = 0;

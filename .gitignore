@@ -8,3 +8,4 @@ __pycache__/
 Thumbs.db
 .DS_Store
 include/secrets.h
+release_v5.1.0/

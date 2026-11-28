@@ -9,10 +9,10 @@ constexpr uint8_t SLIDER_PAGE_COUNT = 9;
 constexpr Rect RECT_TOP_PILL   = {SX(212), 0, SX(56), SY(28)};
 constexpr Rect RECT_NAV_SLIDER = {SX(4), SY(206), SCREEN_W - SX(8), SCREEN_H - SY(206)};
 
-constexpr Rect RECT_SET_WIFI  = {SX(24), SY(36),  SX(272), SY(36)};
-constexpr Rect RECT_SET_CAL   = {SX(24), SY(78),  SX(272), SY(36)};
-constexpr Rect RECT_SET_THEME = {SX(24), SY(120), SX(272), SY(36)};
-constexpr Rect RECT_SET_BACK  = {SX(24), SY(162), SX(272), SY(34)};
+constexpr Rect RECT_SET_WIFI  = {SX(18), SY(30),  SX(284), SY(29)};
+constexpr Rect RECT_SET_CAL   = {SX(18), SY(64),  SX(284), SY(29)};
+constexpr Rect RECT_SET_THEME = {SX(18), SY(98),  SX(284), SY(29)};
+constexpr Rect RECT_SET_BACK  = {SX(18), SY(132), SX(284), SY(29)};
 
 constexpr Rect RECT_MENU_TILES[8] = {
     {SX(9),   SY(30),  SX(71), SY(68)}, // 0: Saat
@@ -28,6 +28,7 @@ constexpr Rect RECT_MENU_TILES[8] = {
 constexpr Rect RECT_MENU_CYCLE = {SX(9),   SY(178), SX(148), SY(26)};
 constexpr Rect RECT_MENU_THEME = {SX(163), SY(178), SX(148), SY(26)};
 
+Rect uiGetTopPillRect();
 void drawTopBar(TFT_eSPI& tft, const char* title, const char* rightPill,
                 int rssi, bool wifiOk, bool fetching);
 void drawBottomNav(TFT_eSPI& tft, uint8_t activePageIdx, bool dragging = false);

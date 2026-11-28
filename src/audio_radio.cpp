@@ -1,7 +1,11 @@
 #include "audio_radio.h"
 #include "config.h"
 #include <Arduino.h>
+#ifdef CYD_2432S028R
+#include <driver/dac_continuous.h>
+#else
 #include <ESP_I2S.h>
+#endif
 #include <MP3DecoderHelix.h>
 #include <WiFi.h>
 #include <WiFiClient.h>
@@ -13,7 +17,11 @@
 #include <string.h>
 
 namespace {
+#ifdef CYD_2432S028R
+dac_continuous_handle_t g_dac = nullptr;
+#else
 I2SClass g_i2s;
+#endif
 bool g_i2sRunning = false;
 uint32_t g_i2sRate = 0;
 
@@ -41,7 +49,54 @@ void ensureMuxes() {
     if (!g_stationMux) g_stationMux = xSemaphoreCreateMutex();
 }
 
+void stopI2S() {
+#ifdef CYD_2432S028R
+    if (g_dac) {
+        dac_continuous_disable(g_dac);
+        dac_continuous_del_channels(g_dac);
+        g_dac = nullptr;
+    }
+    g_i2sRunning = false;
+    g_i2sRate = 0;
+#else
+    if (g_i2sRunning) {
+        g_i2s.end();
+        g_i2sRunning = false;
+        g_i2sRate = 0;
+    }
+#endif
+}
+
 bool startI2S(uint32_t rate) {
+#ifdef CYD_2432S028R
+    if (rate == 0) rate = 44100;
+    if (rate < 8000) rate = 8000;
+    if (rate > 48000) rate = 48000;
+    if (g_i2sRunning) {
+        if (g_i2sRate == rate) return true;
+        stopI2S();
+    }
+    dac_continuous_config_t cfg = {};
+    cfg.chan_mask = DAC_CHANNEL_MASK_CH1; // GPIO 26 (CYD speaker amp)
+    cfg.desc_num = 8;
+    cfg.buf_size = 1024;
+    cfg.freq_hz = rate;
+    cfg.offset = 0;
+    cfg.clk_src = DAC_DIGI_CLK_SRC_DEFAULT;
+    cfg.chan_mode = DAC_CHANNEL_MODE_SIMUL;
+    if (dac_continuous_new_channels(&cfg, &g_dac) != ESP_OK) {
+        g_dac = nullptr;
+        return false;
+    }
+    if (dac_continuous_enable(g_dac) != ESP_OK) {
+        dac_continuous_del_channels(g_dac);
+        g_dac = nullptr;
+        return false;
+    }
+    g_i2sRunning = true;
+    g_i2sRate = rate;
+    return true;
+#else
     if (rate < 8000 || rate > 96000) rate = 44100;
     if (g_i2sRunning) {
         if (g_i2sRate != rate) {
@@ -54,14 +109,7 @@ bool startI2S(uint32_t rate) {
     g_i2sRunning = g_i2s.begin(I2S_MODE_STD, rate, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO);
     if (g_i2sRunning) g_i2sRate = rate;
     return g_i2sRunning;
-}
-
-void stopI2S() {
-    if (g_i2sRunning) {
-        g_i2s.end();
-        g_i2sRunning = false;
-        g_i2sRate = 0;
-    }
+#endif
 }
 
 void setStatus(bool playing, bool conn, bool err, const char* msg, const char* title = nullptr) {
@@ -92,6 +140,51 @@ void onMp3Pcm(MP3FrameInfo& info, short* pcm, size_t len, void* ref) {
     const int32_t gainQ12 = static_cast<int32_t>((v * v * 4096UL) / 10000UL);
     const bool mono = (info.nChans == 1);
 
+#ifdef CYD_2432S028R
+    uint8_t dacBuf[256];
+    int32_t peakL = 0;
+    int32_t peakR = 0;
+
+    size_t pos = 0;
+    while (pos < len && !g_stopReq) {
+        size_t outSamples = 0;
+        if (mono) {
+            const size_t n = min<size_t>(256, len - pos);
+            for (size_t i = 0; i < n; ++i) {
+                int32_t s = (static_cast<int32_t>(pcm[pos + i]) * gainQ12) >> 12;
+                if (s > 32767) s = 32767;
+                else if (s < -32768) s = -32768;
+                dacBuf[outSamples++] = static_cast<uint8_t>((s + 32768) >> 8);
+                const int32_t a = (s < 0) ? -s : s;
+                if (a > peakL) peakL = a;
+                if (a > peakR) peakR = a;
+            }
+            pos += n;
+        } else {
+            const size_t n = min<size_t>(512, len - pos) & ~static_cast<size_t>(1);
+            if (n == 0) break;
+            for (size_t i = 0; i < n; i += 2) {
+                int32_t l = (static_cast<int32_t>(pcm[pos + i]) * gainQ12) >> 12;
+                int32_t r = (static_cast<int32_t>(pcm[pos + i + 1]) * gainQ12) >> 12;
+                if (l > 32767) l = 32767;
+                else if (l < -32768) l = -32768;
+                if (r > 32767) r = 32767;
+                else if (r < -32768) r = -32768;
+                const int32_t m = (l + r) / 2;
+                dacBuf[outSamples++] = static_cast<uint8_t>((m + 32768) >> 8);
+                const int32_t al = (l < 0) ? -l : l;
+                const int32_t ar = (r < 0) ? -r : r;
+                if (al > peakL) peakL = al;
+                if (ar > peakR) peakR = ar;
+            }
+            pos += n;
+        }
+        if (g_dac && outSamples > 0) {
+            size_t written = 0;
+            dac_continuous_write(g_dac, dacBuf, outSamples, &written, 250);
+        }
+    }
+#else
     int16_t outBuf[256];
     int32_t peakL = 0;
     int32_t peakR = 0;
@@ -132,6 +225,7 @@ void onMp3Pcm(MP3FrameInfo& info, short* pcm, size_t len, void* ref) {
         }
         g_i2s.write(reinterpret_cast<const uint8_t*>(outBuf), outSamples * sizeof(int16_t));
     }
+#endif
 
     const uint32_t now = millis();
     if ((now - g_lastVuMs) >= 38) {
@@ -596,6 +690,34 @@ void audioPlayChime() {
     ensureMuxes();
     if (g_playing) return;
     if (!xSemaphoreTake(g_i2sMux, pdMS_TO_TICKS(40))) return;
+#ifdef CYD_2432S028R
+    if (!startI2S(22050)) {
+        xSemaphoreGive(g_i2sMux);
+        return;
+    }
+
+    uint8_t buf[256];
+    const float freqs[2] = {880.0f, 1318.5f};
+    for (int note = 0; note < 2; ++note) {
+        const float f = freqs[note];
+        const int totalFrames = 2205; // 100 ms per note at 22050 Hz
+        int idx = 0;
+        while (idx < totalFrames) {
+            const int chunk = min(256, totalFrames - idx);
+            for (int i = 0; i < chunk; ++i) {
+                const float t = static_cast<float>(idx + i) / 22050.0f;
+                const float env = 1.0f - static_cast<float>(idx + i) / totalFrames;
+                const int32_t s = static_cast<int32_t>(sinf(2.0f * 3.1415926f * f * t) * env * 9000.0f);
+                buf[i] = static_cast<uint8_t>((s + 32768) >> 8);
+            }
+            size_t written = 0;
+            if (g_dac) dac_continuous_write(g_dac, buf, static_cast<size_t>(chunk), &written, 250);
+            idx += chunk;
+        }
+    }
+    stopI2S();
+    xSemaphoreGive(g_i2sMux);
+#else
     if (!startI2S(44100)) {
         xSemaphoreGive(g_i2sMux);
         return;
@@ -622,4 +744,5 @@ void audioPlayChime() {
     }
     stopI2S();
     xSemaphoreGive(g_i2sMux);
+#endif
 }

@@ -28,5 +28,9 @@ struct Rect {
     }
 };
 
+void touchInit(uint8_t rotation);
+void touchSetRotation(uint8_t rotation);
+void touchSetCal(const uint16_t cal[5]);
+bool touchCalibrateInteractive(TFT_eSPI& tft, uint16_t cal[5]);
 TouchEvent touchPoll(TFT_eSPI& tft);
 bool touchIsPressedNow(TFT_eSPI& tft);
