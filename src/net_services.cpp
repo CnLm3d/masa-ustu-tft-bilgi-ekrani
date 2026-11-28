@@ -110,10 +110,11 @@ bool fetchWeather() {
         xSemaphoreGive(g_mutex);
     }
 
-    char url[280];
+    char url[380];
     snprintf(url, sizeof(url),
              "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
              "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m"
+             "&hourly=temperature_2m,weather_code,precipitation_probability"
              "&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=4",
              lat, lon);
 
@@ -147,6 +148,9 @@ bool fetchWeather() {
     filter["daily"]["weather_code"] = true;
     filter["daily"]["temperature_2m_max"] = true;
     filter["daily"]["temperature_2m_min"] = true;
+    filter["hourly"]["temperature_2m"] = true;
+    filter["hourly"]["weather_code"] = true;
+    filter["hourly"]["precipitation_probability"] = true;
 
     JsonDocument doc;
     DeserializationError err = deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter));
@@ -183,6 +187,19 @@ bool fetchWeather() {
         next.daily[i].tempMax = tmax[i] | 0.0f;
         next.daily[i].tempMin = tmin[i] | 0.0f;
     }
+
+    JsonArray hTemp = doc["hourly"]["temperature_2m"].as<JsonArray>();
+    JsonArray hWmo  = doc["hourly"]["weather_code"].as<JsonArray>();
+    JsonArray hPop  = doc["hourly"]["precipitation_probability"].as<JsonArray>();
+    const size_t hCount = min<size_t>(96, hTemp.size());
+    for (size_t idx = 0; idx < hCount; ++idx) {
+        const size_t d = idx / 24;
+        const size_t h = idx % 24;
+        next.hourlyTemp[d][h] = static_cast<int8_t>(constrain(static_cast<int>(roundf(hTemp[idx] | 0.0f)), -60, 70));
+        next.hourlyWmo[d][h]  = static_cast<uint8_t>((idx < hWmo.size()) ? (hWmo[idx] | 0) : 0);
+        next.hourlyPop[d][h]  = static_cast<uint8_t>(constrain(static_cast<int>((idx < hPop.size()) ? (hPop[idx] | 0) : 0), 0, 100));
+    }
+    next.hasHourly = (hCount >= 24);
     next.updatedAtMs = millis();
 
     if (xSemaphoreTake(g_mutex, pdMS_TO_TICKS(200))) {

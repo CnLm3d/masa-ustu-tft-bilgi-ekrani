@@ -297,6 +297,7 @@ void loadConfig(DeviceConfig& cfg) {
     cfg.lon = prefs.getFloat("lon", DEFAULT_CITY_LON);
     cfg.newsTopic = prefs.getUChar("topic", 0);
     cfg.clockTheme = prefs.getUChar("theme", 0);
+    cfg.weatherStyle = prefs.getUChar("wxSty", 0) % 3;
     cfg.rotation = prefs.getUChar("rot", 1);
     cfg.nightEnabled = prefs.getBool("nightEn", false);
     cfg.lightTheme = prefs.getBool("light", false);
@@ -396,6 +397,7 @@ void saveConfig(const DeviceConfig& cfg) {
     prefs.putFloat("lon", cfg.lon);
     prefs.putUChar("topic", cfg.newsTopic);
     prefs.putUChar("theme", cfg.clockTheme);
+    prefs.putUChar("wxSty", cfg.weatherStyle % 3);
     prefs.putUChar("rot", cfg.rotation);
     prefs.putBool("nightEn", cfg.nightEnabled);
     prefs.putBool("light", cfg.lightTheme);

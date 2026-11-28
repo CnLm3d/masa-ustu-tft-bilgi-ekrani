@@ -34,6 +34,7 @@ RadioState g_radio{};
 
 PageId g_page = PageId::CLOCK;
 int8_t g_alarmEditIdx = -1;
+int8_t g_wxDetailDay = -1;
 uint8_t g_newsIdx = 0;
 uint32_t g_newsCycleMs = 0;
 uint32_t g_lastUiPollMs = 0;
@@ -124,8 +125,12 @@ void onOtaProgress(uint8_t pct, const char* msg) {
 }
 
 void enterPage(PageId nextPage) {
+    if (g_page == PageId::WEATHER && nextPage != PageId::WEATHER) {
+        uiWeatherLeave();
+    }
     g_page = nextPage;
     g_alarmEditIdx = -1;
+    g_wxDetailDay = -1;
     g_draggingSlider = false;
     g_autoCycleLastMs = millis();
     g_dirty = true;
@@ -261,6 +266,30 @@ void handleTouchEvent(const TouchEvent& ev, uint32_t now) {
         return;
     }
 
+    // 3b) Weather 24-hour detail sub-page
+    if (g_page == PageId::WEATHER && g_wxDetailDay >= 0) {
+        if (ev.type == TouchEventType::SWIPE_RIGHT) {
+            if (g_wxDetailDay > 0) { --g_wxDetailDay; g_dirty = true; }
+            return;
+        }
+        if (ev.type == TouchEventType::SWIPE_LEFT) {
+            if (g_wxDetailDay < 3) { ++g_wxDetailDay; g_dirty = true; }
+            return;
+        }
+        if (ev.type != TouchEventType::TAP && ev.type != TouchEventType::DRAG_END) return;
+        if (uiGetTopPillRect().contains(ev.x, ev.y) || RECT_WX24_BACK.contains(ev.x, ev.y)) {
+            g_wxDetailDay = -1;
+            g_dirty = true;
+        } else if (RECT_WX24_PREV.contains(ev.x, ev.y) && g_wxDetailDay > 0) {
+            --g_wxDetailDay;
+            g_dirty = true;
+        } else if (RECT_WX24_NEXT.contains(ev.x, ev.y) && g_wxDetailDay < 3) {
+            ++g_wxDetailDay;
+            g_dirty = true;
+        }
+        return;
+    }
+
     // 4) Interactive Bottom 9-Page Slider (Drag & Snap Release)
     if (ev.type == TouchEventType::DRAG) {
         const uint8_t idx = uiSliderIndexFromX(ev.x);
@@ -305,7 +334,9 @@ void handleTouchEvent(const TouchEvent& ev, uint32_t now) {
             saveConfig(g_cfg);
             enterPage(PageId::CLOCK);
         } else if (g_page == PageId::WEATHER) {
-            netRequestWeatherRefresh();
+            g_cfg.weatherStyle = (g_cfg.weatherStyle + 1) % 3;
+            saveConfig(g_cfg);
+            uiWeatherLeave();
             g_dirty = true;
         } else if (g_page == PageId::MARKET) {
             netRequestMarketRefresh();
@@ -395,9 +426,23 @@ void handleTouchEvent(const TouchEvent& ev, uint32_t now) {
             g_dirty = true;
         }
     } else if (g_page == PageId::WEATHER) {
-        if (RECT_WEATHER_REFRESH.contains(ev.x, ev.y)) {
-            netRequestWeatherRefresh();
+        if (RECT_WEATHER_HERO.contains(ev.x, ev.y)) {
+            if (g_wx.valid) {
+                uiWeatherLeave();
+                g_wxDetailDay = 0;
+            } else {
+                netRequestWeatherRefresh();
+            }
             g_dirty = true;
+        } else {
+            for (int i = 0; i < 3; ++i) {
+                if (RECT_WEATHER_DAY[i].contains(ev.x, ev.y) && g_wx.valid) {
+                    uiWeatherLeave();
+                    g_wxDetailDay = static_cast<int8_t>(i + 1);
+                    g_dirty = true;
+                    break;
+                }
+            }
         }
     } else if (g_page == PageId::MARKET && g_mk.valid) {
         if (ev.y >= SY(31) && ev.y < SY(206)) {
@@ -570,6 +615,9 @@ void loop() {
 
     handleTouchEvent(touchPoll(tft), now);
     batteryTick(now);
+    if (g_page == PageId::WEATHER && g_wxDetailDay < 0 && !g_draggingSlider && !g_dirty && g_wx.valid && g_ringingIdx < 0) {
+        uiWeatherTick(tft, g_cfg, g_wx, now);
+    }
 
     // 5x WS2812B LED status & visualizer update
     ledTick(now, g_cfg, g_page, g_ringingIdx >= 0, g_pomo, g_radio, g_wx, g_mk, g_marketFocusRow, netIsWifiConnected());
@@ -674,7 +722,10 @@ void loop() {
         if (!g_draggingSlider && g_dirty) {
             g_dirty = false;
             switch (g_page) {
-                case PageId::WEATHER:  uiWeatherDraw(tft, g_cfg, g_wx, fetching); break;
+                case PageId::WEATHER:
+                    if (g_wxDetailDay >= 0) uiWeatherDrawHourly(tft, g_cfg, g_wx, static_cast<uint8_t>(g_wxDetailDay), fetching);
+                    else uiWeatherDraw(tft, g_cfg, g_wx, fetching);
+                    break;
                 case PageId::MARKET:   uiMarketDraw(tft, g_mk, g_marketFocusRow, fetching); break;
                 case PageId::WORLD:    uiWorldDraw(tft, g_cfg, fetching); break;
                 case PageId::ALARM:    uiAlarmDraw(tft, g_cfg, g_alarmEditIdx, fetching); break;

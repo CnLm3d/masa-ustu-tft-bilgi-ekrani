@@ -232,6 +232,12 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
           <select id="batEn"><option value="1">Açık (100k/100k Bölücü)</option><option value="0">Kapalı (USB Modu)</option></select>
         </div>
       </div>
+      <label>Hava Durumu Ekran Stili</label>
+      <select id="wxSty">
+        <option value="0">0: Gökyüzü Atmosferi (Gradyan + Rozetler)</option>
+        <option value="1">1: Neon İstasyon (Dinamik Renk + Aralık Barı)</option>
+        <option value="2">2: Canlı Manzara (Panoramik Diorama)</option>
+      </select>
       <label>4 Dünya Şehri (Ad / UTC Dakika Farkı, ör. İstanbul=180)</label>
       <div id="worldBox"></div>
       <button class="btn ok" onclick="saveAll()">Tüm Ayarları Kaydet &amp; Uygula</button>
@@ -403,6 +409,7 @@ async function loadState(fillForms){
   document.getElementById('lon').value=state.lon?state.lon.toFixed(4):'';
   document.getElementById('topic').value=String(state.topic);
   document.getElementById('batEn').value=state.batEn?'1':'0';
+  document.getElementById('wxSty').value=String(state.wxSty||0);
 
   const wb=document.getElementById('worldBox'); wb.innerHTML='';
   state.world.forEach((w,i)=>{
@@ -468,6 +475,7 @@ async function saveAll(){
     lon:isNaN(lonV)?0:lonV,
     topic:parseInt(document.getElementById('topic').value),
     batEn:document.getElementById('batEn').value==='1',
+    wxSty:parseInt(document.getElementById('wxSty').value||0),
     rot:parseInt(document.getElementById('rot').value),
     nightEn:document.getElementById('nightEn').value==='1',
     nightS:parseInt(document.getElementById('nightS').value),
@@ -516,6 +524,7 @@ void handleState() {
     doc["lat"] = g_cfgPtr->lat;
     doc["lon"] = g_cfgPtr->lon;
     doc["topic"] = g_cfgPtr->newsTopic;
+    doc["wxSty"] = g_cfgPtr->weatherStyle;
     doc["rot"] = g_cfgPtr->rotation;
     doc["nightEn"] = g_cfgPtr->nightEnabled;
     doc["nightS"] = g_cfgPtr->nightStartHour;
@@ -728,6 +737,7 @@ void handleConfigPost() {
         resolveTrCityCoords(g_cfgPtr->city, g_cfgPtr->lat, g_cfgPtr->lon);
     }
     g_cfgPtr->newsTopic = (doc["topic"] | g_cfgPtr->newsTopic) % static_cast<uint8_t>(NewsTopic::COUNT);
+    g_cfgPtr->weatherStyle = static_cast<uint8_t>(doc["wxSty"] | g_cfgPtr->weatherStyle) % 3;
     g_cfgPtr->batteryEnabled = doc["batEn"] | g_cfgPtr->batteryEnabled;
 
     uint8_t rot = doc["rot"] | g_cfgPtr->rotation;

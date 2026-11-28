@@ -86,6 +86,7 @@ struct DeviceConfig {
     float lon;
     uint8_t newsTopic;
     uint8_t clockTheme;
+    uint8_t weatherStyle; // 0=Sky Hero, 1=Neon Station, 2=Panoramic Diorama
     uint8_t rotation; // 1 (landscape) or 3 (180 deg)
     bool nightEnabled;
     bool lightTheme;
@@ -143,6 +144,10 @@ struct WeatherData {
     int wmoCode;
     bool isDay;
     ForecastDay daily[4];
+    bool hasHourly;
+    int8_t hourlyTemp[4][24];
+    uint8_t hourlyWmo[4][24];
+    uint8_t hourlyPop[4][24];
     uint32_t updatedAtMs;
 };
 
