@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ESP32 DeskHub v5.1.0 Wiki • Devre Kurulumu &amp; Tek Tıkla Firmware Yükleyici</title>
+<title>ESP32 DeskHub v5.2.0 Wiki • Devre Kurulumu &amp; Tek Tıkla Firmware Yükleyici</title>
 <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
 <style>
   :root{--bg:#090c12;--side:#0f141e;--card:#141a26;--in:#0c1018;--bd:#263044;--acc:#3893ff;--amb:#ffa400;--ok:#2dd264;--err:#fa3e3e;--gold:#f2c448;--cyan:#24e6ff;--pur:#a870ff;--tx:#f5f7fa;--mu:#8e99ad;}
@@ -70,7 +70,7 @@
   <aside>
     <div class="brand">
       <h1>ESP32 DeskHub</h1>
-      <span class="ver">v5.1.0 Wiki</span>
+      <span class="ver">v5.2.0 Wiki</span>
     </div>
     <nav>
       <a href="#genel">🏠 Genel Bakış</a>
@@ -83,14 +83,14 @@
     <div class="side-actions">
       <button class="btn" id="themeBtn" onclick="toggleTheme()">☀️ Aydınlık / Karanlık</button>
       <a class="btn pri" href="https://github.com/CnLm3d/masa-ustu-tft-bilgi-ekrani" target="_blank">GitHub Deposu</a>
-      <a class="btn amb" href="https://github.com/CnLm3d/masa-ustu-tft-bilgi-ekrani/releases/tag/v5.1.0" target="_blank">v5.1.0 Releases (.bin)</a>
+      <a class="btn amb" href="https://github.com/CnLm3d/masa-ustu-tft-bilgi-ekrani/releases/tag/v5.2.0" target="_blank">v5.2.0 Releases (.bin)</a>
     </div>
   </aside>
 
   <main>
     <section id="genel">
-      <h2>🏠 ESP32 DeskHub v5.1.0 Wiki &amp; Kurulum Merkezi</h2>
-      <p class="lead">2.4" TFT, <strong>2.8" CYD (ESP32-2432S028R tek USB)</strong> ve Waveshare 4" ekranlar; <strong>MP3 İnternet Radyosu</strong>, <strong>1–60 WS2812B + 16 WLED efekti</strong>, <strong>Wi-Fi ağ tarama portalı</strong>, <strong>Türkiye 81 il</strong>, 7 saat teması ve <strong>Wi-Fi OTA</strong> destekli masaüstü istasyon.</p>
+      <h2>🏠 ESP32 DeskHub v5.2.0 Wiki &amp; Kurulum Merkezi</h2>
+      <p class="lead">2.4" TFT, <strong>2.8" CYD (ESP32-2432S028R tek USB)</strong> ve Waveshare 4" ekranlar; <strong>MP3 İnternet Radyosu</strong>, <strong>1–60 WS2812B + 16 WLED efekti</strong>, <strong>Wi-Fi ağ tarama portalı</strong>, <strong>Türkiye 81 il</strong>, 7 saat teması, <strong>3 canlı animasyonlu hava durumu stili</strong>, <strong>24 saatlik tahmin alt sayfası</strong>, <strong>döngü saat rozeti</strong> ve <strong>Wi-Fi OTA</strong> destekli masaüstü istasyon.</p>
       <img src="media/v5_real_hardware_gallery.png" alt="ESP32 DeskHub v5.0.1 Gerçek Donanım Galerisi">
       <div class="grid3" style="margin-top:14px;">
         <div class="box"><img src="media/anim_flip_clock.gif" alt="Yaprak Saat"><div style="text-align:center;font-size:12px;margin-top:6px;font-weight:700;">Yaprak Saat (3D Animasyon)</div></div>
@@ -128,7 +128,7 @@
 
       <div class="flash-panel">
         <div>
-          <div style="font-weight:800;font-size:15px;" id="selTitle">Seçili Kart: ESP32 DeskHub v5.1.0 (2.4" ILI9341)</div>
+          <div style="font-weight:800;font-size:15px;" id="selTitle">Seçili Kart: ESP32 DeskHub v5.2.0 (2.4" ILI9341)</div>
           <div style="font-size:12.5px;color:var(--mu);margin-top:3px;" id="selSub">Tam imaj (Bootloader + Partition + OTA App @ 0x0) • Chrome / Edge gerektirir.</div>
         </div>
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -137,7 +137,7 @@
             <span slot="unsupported" style="color:var(--err);font-size:13px;font-weight:700;">Bu tarayıcı WebSerial desteklemiyor — Chrome veya Edge kullanın.</span>
             <span slot="not-allowed" style="color:var(--err);font-size:13px;font-weight:700;">HTTPS/WebSerial izni gerekli.</span>
           </esp-web-install-button>
-          <a id="otaDl" class="btn amb" href="https://github.com/CnLm3d/masa-ustu-tft-bilgi-ekrani/releases/download/v5.1.0/esp32_deskhub_v5.1.0_esp32dev_2.4inch_OTA.bin">OTA .bin İndir</a>
+          <a id="otaDl" class="btn amb" href="https://github.com/CnLm3d/masa-ustu-tft-bilgi-ekrani/releases/download/v5.2.0/esp32_deskhub_v5.2.0_esp32dev_2.4inch_OTA.bin">OTA .bin İndir</a>
         </div>
       </div>
 
@@ -342,28 +342,28 @@
 <script>
 const BOARDS={
   esp32dev:{
-    title:'Seçili Kart: ESP32 DeskHub v5.1.0 (2.4" ILI9341)',
+    title:'Seçili Kart: ESP32 DeskHub v5.2.0 (2.4" ILI9341)',
     sub:'GPIO 4 LED • SPI 40MHz • PCM5102A (26/25/22) • Tam USB 0x0 İmaj',
     manifest:'manifest_esp32dev.json',
-    ota:'https://github.com/CnLm3d/masa-ustu-tft-bilgi-ekrani/releases/download/v5.1.0/esp32_deskhub_v5.1.0_esp32dev_2.4inch_OTA.bin'
+    ota:'https://github.com/CnLm3d/masa-ustu-tft-bilgi-ekrani/releases/download/v5.2.0/esp32_deskhub_v5.2.0_esp32dev_2.4inch_OTA.bin'
   },
   esp32dev_4inch:{
-    title:'Seçili Kart: ESP32 DeskHub v5.1.0 (Waveshare 4" ILI9486)',
+    title:'Seçili Kart: ESP32 DeskHub v5.2.0 (Waveshare 4" ILI9486)',
     sub:'GPIO 4 LED • Waveshare 26-Pin 20MHz • PCM5102A (26/25/22) • Tam USB 0x0 İmaj',
     manifest:'manifest_esp32dev_4inch.json',
-    ota:'https://github.com/CnLm3d/masa-ustu-tft-bilgi-ekrani/releases/download/v5.1.0/esp32_deskhub_v5.1.0_esp32dev_4inch_OTA.bin'
+    ota:'https://github.com/CnLm3d/masa-ustu-tft-bilgi-ekrani/releases/download/v5.2.0/esp32_deskhub_v5.2.0_esp32dev_4inch_OTA.bin'
   },
   esp32c3:{
-    title:'Seçili Kart: ESP32-C3 Mini v5.1.0 (2.4" ILI9341)',
+    title:'Seçili Kart: ESP32-C3 Mini v5.2.0 (2.4" ILI9341)',
     sub:'GPIO 1 LED • SPI (4/5/6/7/2/3/10) • Tam USB 0x0 İmaj',
     manifest:'manifest_esp32c3.json',
-    ota:'https://github.com/CnLm3d/masa-ustu-tft-bilgi-ekrani/releases/download/v5.1.0/esp32_deskhub_v5.1.0_esp32c3_2.4inch_OTA.bin'
+    ota:'https://github.com/CnLm3d/masa-ustu-tft-bilgi-ekrani/releases/download/v5.2.0/esp32_deskhub_v5.2.0_esp32c3_2.4inch_OTA.bin'
   },
   cyd_2432s028r:{
-    title:'Seçili Kart: ESP32 DeskHub v5.1.0 (CYD 2.8" ESP32-2432S028R)',
+    title:'Seçili Kart: ESP32 DeskHub v5.2.0 (CYD 2.8" ESP32-2432S028R)',
     sub:'Tek Micro-USB • Dahili RGB / WS2812B (GPIO 27) • DAC Hoparlör (GPIO 26) • Tam USB 0x0 İmaj',
     manifest:'manifest_cyd_2432s028r.json',
-    ota:'https://github.com/CnLm3d/masa-ustu-tft-bilgi-ekrani/releases/download/v5.1.0/esp32_deskhub_v5.1.0_cyd_2432s028r_2.8inch_OTA.bin'
+    ota:'https://github.com/CnLm3d/masa-ustu-tft-bilgi-ekrani/releases/download/v5.2.0/esp32_deskhub_v5.2.0_cyd_2432s028r_2.8inch_OTA.bin'
   }
 };
 function pickBoard(k){
