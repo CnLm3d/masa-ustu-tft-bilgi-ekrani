@@ -9,3 +9,4 @@ Thumbs.db
 .DS_Store
 include/secrets.h
 release_v5.1.0/
+release_v5.2.0/

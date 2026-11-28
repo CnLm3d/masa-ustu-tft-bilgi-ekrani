@@ -1,11 +1,11 @@
-# ESP32 DeskHub v5.1.0 — Dokunmatik TFT Bilgi İstasyonu, MP3 İnternet Radyosu, CYD 2.8" & WLED
+# ESP32 DeskHub v5.2.0 — Dokunmatik TFT Bilgi İstasyonu, MP3 İnternet Radyosu, CYD 2.8" & WLED
 
 <p align="center">
   <img src="https://img.shields.io/badge/Platform-ESP32%20%7C%20ESP32--C3-00979D?style=for-the-badge&logo=espressif" alt="ESP32">
   <img src="https://img.shields.io/badge/Display-2.4%22%20%7C%202.8%22%20CYD%20%7C%204%22%20Waveshare-3893FF?style=for-the-badge" alt="Display">
   <img src="https://img.shields.io/badge/Radio-PCM5102A%20%7C%20CYD%20DAC%20MP3-1DB954?style=for-the-badge" alt="Radio">
   <img src="https://img.shields.io/badge/LED-WS2812B%20(1--60)%20%2B%2016%20WLED-FFA400?style=for-the-badge" alt="LED">
-  <img src="https://img.shields.io/badge/OTA-Wi--Fi%20%26%20Web%20UI%20v5.1.0-2DD264?style=for-the-badge" alt="OTA">
+  <img src="https://img.shields.io/badge/OTA-Wi--Fi%20%26%20Web%20UI%20v5.2.0-2DD264?style=for-the-badge" alt="OTA">
 </p>
 
 **2.4" 320×240 (`TJCTM24024-SPI` ILI9341)**, **2.8" CYD (`ESP32-2432S028R` tek micro-USB)** ve **Waveshare 4" 480×320 (`RPi LCD (A)` ILI9486 + XPT2046)** dokunmatik ekranlar, **MP3 İnternet Radyosu**, **1–60 adet WS2812B / WLED efektli LED**, **Wi-Fi OTA güncelleme** ve **Aydınlık / Karanlık tema** destekli masaüstü bilgi ve ses istasyonu.
@@ -46,6 +46,13 @@
 </details>
 
 ---
+
+### v5.2.0 Yenilikleri: 3 Animasyonlu Hava Stili, 24 Saatlik Tahmin & Piyasa Düzeltmesi
+
+- **3 Seçilebilir Canlı Animasyonlu Hava Durumu Stili (Aydınlık & Karanlık):** Üst bardaki `Stil` veya Web UI üzerinden `0: Gökyüzü Atmosferi`, `1: Neon İstasyon` ve `2: Canlı Manzara` temaları arasında anında geçiş (`TFT_eSprite` ile titreşimsiz canlı güneş ışını, yıldız, bulut, yağmur, kar ve şimşek animasyonları).
+- **24 Saatlik Saatlik Tahmin & `< Geri` Butonu:** Hava durumu ana kartına (Bugün) veya alt gün kutularına (`Yarın`, +2, +3) dokunarak saatlik sıcaklık grafiği, yağış olasılığı barları, 8 adet 3 saatlik kart ve `< Geri` / `< Önceki` / `Sonraki >` navigasyonlu alt sayfayı açar.
+- **45 sn Otomatik Döngüde Üst Bar Saat Rozeti:** `45sn Döngü` açıkken Hava ve Piyasa sayfalarının sol üst barında canlı `SS:DD` saat rozeti görünür.
+- **Piyasa Satır Yerleşimi İyileştirmesi:** `"TCMB Satış"` alt satır taşması düzeltildi (`34 px` satır yüksekliği ve hizalı düzen).
 
 ### v5.1.0 Yenilikleri: CYD 2.8", Wi-Fi Tarama Portalı, 81 İl & 16 WLED Efekti
 

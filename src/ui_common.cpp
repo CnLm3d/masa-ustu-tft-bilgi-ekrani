@@ -46,7 +46,7 @@ Rect uiGetTopPillRect() {
 }
 
 void drawTopBar(TFT_eSPI& tft, const char* title, const char* rightPill,
-                int rssi, bool wifiOk, bool fetching) {
+                int rssi, bool wifiOk, bool fetching, bool showClock) {
     tft.fillRect(0, 0, SCREEN_W, TOP_BAR_H, COL_SURFACE);
     tft.drawFastHLine(0, TOP_BAR_H, SCREEN_W, COL_BORDER);
 
@@ -57,8 +57,24 @@ void drawTopBar(TFT_eSPI& tft, const char* title, const char* rightPill,
     const int16_t maxTitleX = hasPill ? (pillX - SX(6)) : (showBat ? SX(198) : SX(266));
 
     tft.loadFont(SegoeUI14TR);
+    int16_t titleX = SX(8);
+    if (showClock) {
+        struct tm ti{};
+        char clkBuf[8];
+        if (getLocalTime(&ti, 2)) {
+            snprintf(clkBuf, sizeof(clkBuf), "%02d:%02d", ti.tm_hour, ti.tm_min);
+        } else {
+            strlcpy(clkBuf, "--:--", sizeof(clkBuf));
+        }
+        tft.fillRoundRect(SX(6), SY(4), SX(46), SY(16), 4, COL_ACCENT);
+        tft.setTextDatum(MC_DATUM);
+        tft.setTextColor(COL_ON_ACCENT, COL_ACCENT);
+        tft.drawString(clkBuf, SX(29), SY(12));
+        titleX = SX(58);
+    }
+
     String ttl(title ? title : "");
-    const int16_t maxTitleW = maxTitleX - SX(8);
+    const int16_t maxTitleW = max<int16_t>(SX(20), maxTitleX - titleX);
     if (tft.textWidth(ttl) > maxTitleW) {
         while (ttl.length() > 1 && tft.textWidth(ttl + "...") > maxTitleW) {
             size_t cut = prevUtf8Start(ttl, ttl.length());
@@ -69,7 +85,7 @@ void drawTopBar(TFT_eSPI& tft, const char* title, const char* rightPill,
     }
     tft.setTextDatum(ML_DATUM);
     tft.setTextColor(COL_TEXT, COL_SURFACE);
-    tft.drawString(ttl, SX(8), SY(12));
+    tft.drawString(ttl, titleX, SY(12));
 
     if (hasPill) {
         tft.fillRoundRect(pillX, SY(4), pillW, SY(16), 5, COL_BG);

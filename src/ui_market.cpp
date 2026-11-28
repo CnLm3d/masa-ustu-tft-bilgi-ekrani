@@ -10,7 +10,7 @@ void drawTickerRow(TFT_eSPI& tft, int16_t y, const char* name, const char* sub,
                    const char* valStr, uint16_t valCol, float chgPct, bool highlighted) {
     const int16_t rx = SX(10);
     const int16_t rw = SCREEN_W - SX(20);
-    const int16_t rh = SY(31);
+    const int16_t rh = SY(34);
     const uint16_t accentCol = (chgPct > 0.005f) ? COL_OK : ((chgPct < -0.005f) ? COL_ERR : COL_GOLD);
 
     tft.fillRoundRect(rx, y, rw, rh, 7, COL_SURFACE);
@@ -22,13 +22,13 @@ void drawTickerRow(TFT_eSPI& tft, int16_t y, const char* name, const char* sub,
         tft.drawRoundRect(rx, y, rw, rh, 7, COL_BORDER);
     }
 
-    const int16_t tx = highlighted ? SX(22) : SX(18);
+    const int16_t tx = highlighted ? SX(20) : SX(16);
     tft.loadFont(SegoeUI14TR);
-    tft.setTextDatum(TL_DATUM);
+    tft.setTextDatum(ML_DATUM);
     tft.setTextColor(highlighted ? accentCol : COL_TEXT, COL_SURFACE);
-    tft.drawString(name, tx, y + SY(3));
+    tft.drawString(name, tx, y + SY(10));
     tft.setTextColor(COL_MUTED, COL_SURFACE);
-    tft.drawString(sub, tx, y + SY(17));
+    tft.drawString(sub, tx, y + SY(23));
     tft.unloadFont();
 
     tft.loadFont(SegoeUIBold18TR);
@@ -42,7 +42,7 @@ void drawTickerRow(TFT_eSPI& tft, int16_t y, const char* name, const char* sub,
         ? (neg ? 0xFDB6 : 0xC7B8)
         : (neg ? 0x30A2 : 0x1184);
     const uint16_t badgeFg = neg ? COL_ERR : COL_OK;
-    tft.fillRoundRect(SX(236), y + SY(7), SX(66), SY(17), 5, badgeBg);
+    tft.fillRoundRect(SX(235), y + SY(8), SX(67), SY(18), 5, badgeBg);
 
     char chgBuf[16];
     if (fabsf(chgPct) < 0.005f) {
@@ -54,7 +54,7 @@ void drawTickerRow(TFT_eSPI& tft, int16_t y, const char* name, const char* sub,
     tft.loadFont(SegoeUI14TR);
     tft.setTextDatum(MC_DATUM);
     tft.setTextColor(badgeFg, badgeBg);
-    tft.drawString(chgBuf, SX(269), y + rh / 2);
+    tft.drawString(chgBuf, SX(268), y + rh / 2);
     tft.unloadFont();
 }
 
@@ -63,19 +63,19 @@ void drawRowByIndex(TFT_eSPI& tft, const MarketData& mk, uint8_t idx, bool highl
     switch (idx % 5) {
         case 0:
             snprintf(valBuf, sizeof(valBuf), "%.2f ₺", mk.usdTry);
-            drawTickerRow(tft, SY(31), "USD / TRY", "TCMB Satış", valBuf, COL_TEXT, mk.usdChg, highlighted);
+            drawTickerRow(tft, SY(27), "USD / TRY", "TCMB Satış", valBuf, COL_TEXT, mk.usdChg, highlighted);
             break;
         case 1:
             snprintf(valBuf, sizeof(valBuf), "%.2f ₺", mk.eurTry);
-            drawTickerRow(tft, SY(66), "EUR / TRY", "TCMB Satış", valBuf, COL_TEXT, mk.eurChg, highlighted);
+            drawTickerRow(tft, SY(63), "EUR / TRY", "TCMB Satış", valBuf, COL_TEXT, mk.eurChg, highlighted);
             break;
         case 2:
             snprintf(valBuf, sizeof(valBuf), "%.2f ₺", mk.gbpTry);
-            drawTickerRow(tft, SY(101), "GBP / TRY", "TCMB Satış", valBuf, COL_TEXT, mk.gbpChg, highlighted);
+            drawTickerRow(tft, SY(99), "GBP / TRY", "TCMB Satış", valBuf, COL_TEXT, mk.gbpChg, highlighted);
             break;
         case 3:
             snprintf(valBuf, sizeof(valBuf), "%.0f ₺", mk.gramAltinTry);
-            drawTickerRow(tft, SY(136), "GRAM ALTIN", "24 Ayar", valBuf, COL_GOLD, mk.gramChg, highlighted);
+            drawTickerRow(tft, SY(135), "GRAM ALTIN", "24 Ayar", valBuf, COL_GOLD, mk.gramChg, highlighted);
             break;
         default:
             snprintf(valBuf, sizeof(valBuf), "%.0f $", mk.onsAltinUsd);
@@ -85,9 +85,10 @@ void drawRowByIndex(TFT_eSPI& tft, const MarketData& mk, uint8_t idx, bool highl
 }
 } // namespace
 
-void uiMarketDraw(TFT_eSPI& tft, const MarketData& mk, uint8_t focusRow, bool fetching) {
+void uiMarketDraw(TFT_eSPI& tft, const DeviceConfig& cfg, const MarketData& mk, uint8_t focusRow, bool fetching) {
     tft.fillScreen(COL_BG);
-    drawTopBar(tft, "Piyasa • TCMB & Altın", "Yenile", netGetRssi(), netIsWifiConnected(), fetching);
+    drawTopBar(tft, cfg.autoCycle ? "Piyasa" : "Piyasa • TCMB & Altın", "Yenile",
+               netGetRssi(), netIsWifiConnected(), fetching, cfg.autoCycle);
 
     if (!mk.valid) {
         tft.fillRoundRect(SX(16), SY(44), SCREEN_W - SX(32), SY(136), 12, COL_SURFACE);

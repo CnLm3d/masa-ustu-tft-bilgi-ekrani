@@ -30,7 +30,7 @@ constexpr Rect RECT_MENU_THEME = {SX(163), SY(178), SX(148), SY(26)};
 
 Rect uiGetTopPillRect();
 void drawTopBar(TFT_eSPI& tft, const char* title, const char* rightPill,
-                int rssi, bool wifiOk, bool fetching);
+                int rssi, bool wifiOk, bool fetching, bool showClock = false);
 void drawBottomNav(TFT_eSPI& tft, uint8_t activePageIdx, bool dragging = false);
 uint8_t uiSliderIndexFromX(int16_t px);
 PageId uiSliderPageAt(uint8_t idx);

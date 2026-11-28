@@ -45,6 +45,7 @@ uint32_t g_lastRadioUpdatedMs = 0;
 uint32_t g_lastChimeMs = 0;
 int g_lastWorldMin = -1;
 int g_lastNightMin = -1;
+int g_lastTopBarMin = -1;
 bool g_lastFetching = false;
 bool g_dirty = true;
 bool g_webStarted = false;
@@ -81,7 +82,7 @@ void showSplash(const char* subText) {
     tft.loadFont(SegoeUIBold18TR);
     tft.setTextDatum(MC_DATUM);
     tft.setTextColor(COL_ACCENT, COL_SURFACE);
-    tft.drawString("ESP32 DeskHub v5.1", SCREEN_W / 2, SY(102));
+    tft.drawString("ESP32 DeskHub v5.2", SCREEN_W / 2, SY(102));
     tft.unloadFont();
 
     tft.loadFont(SegoeUI14TR);
@@ -146,8 +147,11 @@ void enterPage(PageId nextPage) {
     } else if (g_page == PageId::NIGHT) {
         g_lastNightMin = -1;
     } else if (g_page == PageId::MARKET) {
+        g_lastTopBarMin = -1;
         g_marketFocusRow = 0;
         g_marketFocusMs = millis();
+    } else if (g_page == PageId::WEATHER) {
+        g_lastTopBarMin = -1;
     } else if (g_page == PageId::MUSIC) {
         radioCopyState(g_radio);
     }
@@ -445,8 +449,8 @@ void handleTouchEvent(const TouchEvent& ev, uint32_t now) {
             }
         }
     } else if (g_page == PageId::MARKET && g_mk.valid) {
-        if (ev.y >= SY(31) && ev.y < SY(206)) {
-            const uint8_t tappedRow = static_cast<uint8_t>(constrain((ev.y - SY(31)) / SY(35), 0, 4));
+        if (ev.y >= SY(27) && ev.y < SY(207)) {
+            const uint8_t tappedRow = static_cast<uint8_t>(constrain((ev.y - SY(27)) / SY(36), 0, 4));
             const uint8_t prevRow = g_marketFocusRow;
             g_marketFocusRow = tappedRow;
             g_marketFocusMs = now;
@@ -686,6 +690,16 @@ void loop() {
             else enterPage(PageId::CLOCK);
         }
 
+        if (g_cfg.autoCycle && (g_page == PageId::WEATHER || g_page == PageId::MARKET)) {
+            struct tm ti{};
+            if (getLocalTime(&ti, 2)) {
+                if (g_lastTopBarMin >= 0 && ti.tm_min != g_lastTopBarMin) {
+                    g_dirty = true;
+                }
+                g_lastTopBarMin = ti.tm_min;
+            }
+        }
+
         if (g_draggingSlider) {
             // Keep interactive bottom slider preview undisturbed while finger is dragging
         } else if (g_page == PageId::CLOCK) {
@@ -726,7 +740,7 @@ void loop() {
                     if (g_wxDetailDay >= 0) uiWeatherDrawHourly(tft, g_cfg, g_wx, static_cast<uint8_t>(g_wxDetailDay), fetching);
                     else uiWeatherDraw(tft, g_cfg, g_wx, fetching);
                     break;
-                case PageId::MARKET:   uiMarketDraw(tft, g_mk, g_marketFocusRow, fetching); break;
+                case PageId::MARKET:   uiMarketDraw(tft, g_cfg, g_mk, g_marketFocusRow, fetching); break;
                 case PageId::WORLD:    uiWorldDraw(tft, g_cfg, fetching); break;
                 case PageId::ALARM:    uiAlarmDraw(tft, g_cfg, g_alarmEditIdx, fetching); break;
                 case PageId::NEWS:     uiNewsDraw(tft, g_news, g_newsIdx, fetching); break;

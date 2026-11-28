@@ -397,7 +397,7 @@ void uiWeatherLeave() {
 
 void uiWeatherDraw(TFT_eSPI& tft, const DeviceConfig& cfg, const WeatherData& wx, bool fetching) {
     tft.fillScreen(COL_BG);
-    drawTopBar(tft, cfg.city, "Stil", netGetRssi(), netIsWifiConnected(), fetching);
+    drawTopBar(tft, cfg.city, "Stil", netGetRssi(), netIsWifiConnected(), fetching, cfg.autoCycle);
 
     if (!wx.valid) {
         uiWeatherLeave();
@@ -562,7 +562,7 @@ void uiWeatherDrawHourly(TFT_eSPI& tft, const DeviceConfig& cfg, const WeatherDa
 
     char hdr[48];
     snprintf(hdr, sizeof(hdr), "%s • %s", cfg.city, dayLabelFromIso(wx.daily[dayIdx].dateIso, dayIdx));
-    drawTopBar(tft, hdr, "Geri", netGetRssi(), netIsWifiConnected(), fetching);
+    drawTopBar(tft, hdr, "Geri", netGetRssi(), netIsWifiConnected(), fetching, cfg.autoCycle);
 
     if (!wx.valid || !wx.hasHourly) {
         tft.fillRoundRect(SX(16), SY(46), SCREEN_W - SX(32), SY(132), 10, COL_SURFACE);
