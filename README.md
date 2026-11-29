@@ -1,11 +1,11 @@
-# ESP32 DeskHub v5.2.0 — Dokunmatik TFT Bilgi İstasyonu, MP3 İnternet Radyosu, CYD 2.8" & WLED
+# ESP32 DeskHub v5.3.0 — Dokunmatik TFT Bilgi İstasyonu, MP3 İnternet Radyosu, CYD 2.8" & WLED
 
 <p align="center">
   <img src="https://img.shields.io/badge/Platform-ESP32%20%7C%20ESP32--C3-00979D?style=for-the-badge&logo=espressif" alt="ESP32">
   <img src="https://img.shields.io/badge/Display-2.4%22%20%7C%202.8%22%20CYD%20%7C%204%22%20Waveshare-3893FF?style=for-the-badge" alt="Display">
   <img src="https://img.shields.io/badge/Radio-PCM5102A%20%7C%20CYD%20DAC%20MP3-1DB954?style=for-the-badge" alt="Radio">
   <img src="https://img.shields.io/badge/LED-WS2812B%20(1--60)%20%2B%2016%20WLED-FFA400?style=for-the-badge" alt="LED">
-  <img src="https://img.shields.io/badge/OTA-Wi--Fi%20%26%20Web%20UI%20v5.2.0-2DD264?style=for-the-badge" alt="OTA">
+  <img src="https://img.shields.io/badge/OTA-Wi--Fi%20%26%20Web%20UI%20v5.3.0-2DD264?style=for-the-badge" alt="OTA">
 </p>
 
 **2.4" 320×240 (`TJCTM24024-SPI` ILI9341)**, **2.8" CYD (`ESP32-2432S028R` tek micro-USB)** ve **Waveshare 4" 480×320 (`RPi LCD (A)` ILI9486 + XPT2046)** dokunmatik ekranlar, **MP3 İnternet Radyosu**, **1–60 adet WS2812B / WLED efektli LED**, **Wi-Fi OTA güncelleme** ve **Aydınlık / Karanlık tema** destekli masaüstü bilgi ve ses istasyonu.
@@ -46,6 +46,12 @@
 </details>
 
 ---
+
+### v5.3.0 Yenilikleri: 3B Uzayda Birleşen CnLm3D Açılış Ekranı
+
+- **Gerçek Zamanlı 3B Uzay Açılış Animasyonu:** `cnlm3d logo.blend` dosyasından çıkarılan 9 bağımsız 3B parça (`438` köşe, `844` üçgen) derin uzay yıldız alanı içinde dönerek uçuşur, ekranın ortasında kilitlenip camgöbeği şok dalgası ve dinamik **`ESP32 DeskHub v5.3.0`** versiyon yazısıyla açılır.
+
+![CnLm3D 3B Açılış Animasyonu](docs/media/anim_cnlm3d_splash.gif)
 
 ### v5.2.0 Yenilikleri: 3 Animasyonlu Hava Stili, 24 Saatlik Tahmin & Piyasa Düzeltmesi
 
