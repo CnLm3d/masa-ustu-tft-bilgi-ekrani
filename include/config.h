@@ -78,6 +78,17 @@ constexpr char NTP_SERVER_1[]      = "pool.ntp.org";
 constexpr char NTP_SERVER_2[]      = "tr.pool.ntp.org";
 constexpr char MDNS_HOSTNAME[]     = "deskhub";
 constexpr char DESKHUB_VERSION[]   = "v5.3.0";
+constexpr char GITHUB_REPO[]       = "CnLm3d/masa-ustu-tft-bilgi-ekrani";
+constexpr uint32_t UPDATE_CHECK_INTERVAL_MS = 6UL * 60UL * 60UL * 1000UL;
+#if defined(CYD_2432S028R)
+constexpr char DESKHUB_TARGET_SLUG[] = "cyd_2432s028r_2.8inch";
+#elif defined(SCREEN_480X320)
+constexpr char DESKHUB_TARGET_SLUG[] = "esp32dev_4inch";
+#elif defined(CONFIG_IDF_TARGET_ESP32C3)
+constexpr char DESKHUB_TARGET_SLUG[] = "esp32c3_2.4inch";
+#else
+constexpr char DESKHUB_TARGET_SLUG[] = "esp32dev_2.4inch";
+#endif
 
 // Refresh & UI timings
 constexpr uint32_t WEATHER_REFRESH_MS      = 15UL * 60UL * 1000UL;

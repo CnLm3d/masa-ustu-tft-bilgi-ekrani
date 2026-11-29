@@ -322,6 +322,8 @@ void loadConfig(DeviceConfig& cfg) {
     cfg.ledBrightness = constrain(prefs.getUChar("ledBri", DEFAULT_LED_BRIGHTNESS), 10, 80);
     cfg.ledMode = prefs.getUChar("ledMode", static_cast<uint8_t>(LedMode::AUTO)) % static_cast<uint8_t>(LedMode::COUNT);
     cfg.ledColor = prefs.getUInt("ledCol", 0x3893FF);
+    String skipVer = prefs.getString("skipVer", "");
+    strlcpy(cfg.skippedUpdateVer, skipVer.c_str(), sizeof(cfg.skippedUpdateVer));
 
     const uint8_t radCnt = prefs.getUChar("radCnt", 0);
     if (radCnt == 0) {
@@ -414,6 +416,7 @@ void saveConfig(const DeviceConfig& cfg) {
     prefs.putUChar("ledMode", cfg.ledMode);
     prefs.putUInt("ledCol", cfg.ledColor);
     prefs.putBool("batEn", cfg.batteryEnabled);
+    prefs.putString("skipVer", cfg.skippedUpdateVer);
 
     for (int i = 0; i < 3; ++i) {
         char kh[8], km[8], ke[8], kr[8], kl[8];

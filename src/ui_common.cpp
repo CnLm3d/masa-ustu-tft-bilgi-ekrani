@@ -199,9 +199,9 @@ PageId uiSliderPageAt(uint8_t idx) {
     return static_cast<PageId>(idx);
 }
 
-void uiMenuDraw(TFT_eSPI& tft, const DeviceConfig& cfg) {
+void uiMenuDraw(TFT_eSPI& tft, const DeviceConfig& cfg, bool hasUpdate) {
     tft.fillScreen(COL_BG);
-    drawTopBar(tft, "Ana Menü", "Ayar", netGetRssi(), netIsWifiConnected(), netIsFetching());
+    drawTopBar(tft, "Ana Menü", hasUpdate ? "Ayar!" : "Ayar", netGetRssi(), netIsWifiConnected(), netIsFetching());
 
     const char* const labels[8] = {
         "Saat", "Hava", "Piyasa", "Dünya",
@@ -258,28 +258,57 @@ void uiMenuDraw(TFT_eSPI& tft, const DeviceConfig& cfg) {
     drawBottomNav(tft, 8);
 }
 
-void uiSettingsDraw(TFT_eSPI& tft, const DeviceConfig& cfg) {
+void uiSettingsDraw(TFT_eSPI& tft, const DeviceConfig& cfg, const FirmwareUpdateInfo& upd) {
     tft.fillScreen(COL_BG);
     drawTopBar(tft, "Cihaz Ayarları", "", netGetRssi(), netIsWifiConnected(), false);
 
     tft.loadFont(SegoeUIBold18TR);
     tft.setTextDatum(MC_DATUM);
-
     tft.fillRoundRect(RECT_SET_WIFI.x, RECT_SET_WIFI.y, RECT_SET_WIFI.w, RECT_SET_WIFI.h, 8, COL_SURFACE);
     tft.drawRoundRect(RECT_SET_WIFI.x, RECT_SET_WIFI.y, RECT_SET_WIFI.w, RECT_SET_WIFI.h, 8, COL_ACCENT);
     tft.setTextColor(COL_TEXT, COL_SURFACE);
     tft.drawString("Wi-Fi & Şehir Kurulumu", SCREEN_W / 2, RECT_SET_WIFI.y + RECT_SET_WIFI.h / 2);
+    tft.unloadFont();
+
+    tft.loadFont(SegoeUI14TR);
+    tft.setTextDatum(MC_DATUM);
 
     tft.fillRoundRect(RECT_SET_CAL.x, RECT_SET_CAL.y, RECT_SET_CAL.w, RECT_SET_CAL.h, 8, COL_SURFACE);
     tft.drawRoundRect(RECT_SET_CAL.x, RECT_SET_CAL.y, RECT_SET_CAL.w, RECT_SET_CAL.h, 8, COL_ACCENT_2);
     tft.setTextColor(COL_TEXT, COL_SURFACE);
-    tft.drawString("Dokunmatik Kalibrasyon", SCREEN_W / 2, RECT_SET_CAL.y + RECT_SET_CAL.h / 2);
+    tft.drawString("Kalibrasyon", RECT_SET_CAL.x + RECT_SET_CAL.w / 2, RECT_SET_CAL.y + RECT_SET_CAL.h / 2);
 
     tft.fillRoundRect(RECT_SET_THEME.x, RECT_SET_THEME.y, RECT_SET_THEME.w, RECT_SET_THEME.h, 8, COL_SURFACE);
     tft.drawRoundRect(RECT_SET_THEME.x, RECT_SET_THEME.y, RECT_SET_THEME.w, RECT_SET_THEME.h, 8, COL_OK);
     tft.setTextColor(COL_TEXT, COL_SURFACE);
-    tft.drawString(cfg.lightTheme ? "Tema: Aydınlık Mod" : "Tema: Karanlık Mod",
-                   SCREEN_W / 2, RECT_SET_THEME.y + RECT_SET_THEME.h / 2);
+    tft.drawString(cfg.lightTheme ? "Aydınlık Mod" : "Karanlık Mod",
+                   RECT_SET_THEME.x + RECT_SET_THEME.w / 2, RECT_SET_THEME.y + RECT_SET_THEME.h / 2);
+
+    uint16_t updBg = COL_SURFACE;
+    uint16_t updBd = COL_CYAN;
+    uint16_t updFg = COL_TEXT;
+    char updTxt[48];
+    if (upd.checking) {
+        updBd = COL_ACCENT_2;
+        strlcpy(updTxt, "Güncelleme kontrol ediliyor...", sizeof(updTxt));
+    } else if (upd.available) {
+        updBg = COL_OK;
+        updBd = COL_OK;
+        updFg = COL_ON_ACCENT;
+        snprintf(updTxt, sizeof(updTxt), "Güncelle: %s Hazır! (Dokun)", upd.latestVer);
+    } else if (upd.hasError) {
+        updBd = COL_ERR;
+        strlcpy(updTxt, "Güncelleme Hatası • Tekrar Dene", sizeof(updTxt));
+    } else if (upd.checked) {
+        snprintf(updTxt, sizeof(updTxt), "Yazılım Güncel (%s) • Kontrol", DESKHUB_VERSION);
+    } else {
+        snprintf(updTxt, sizeof(updTxt), "Yazılım Güncelleme Kontrolü (%s)", DESKHUB_VERSION);
+    }
+
+    tft.fillRoundRect(RECT_SET_UPDATE.x, RECT_SET_UPDATE.y, RECT_SET_UPDATE.w, RECT_SET_UPDATE.h, 8, updBg);
+    tft.drawRoundRect(RECT_SET_UPDATE.x, RECT_SET_UPDATE.y, RECT_SET_UPDATE.w, RECT_SET_UPDATE.h, 8, updBd);
+    tft.setTextColor(updFg, updBg);
+    tft.drawString(updTxt, SCREEN_W / 2, RECT_SET_UPDATE.y + RECT_SET_UPDATE.h / 2);
 
     tft.fillRoundRect(RECT_SET_BACK.x, RECT_SET_BACK.y, RECT_SET_BACK.w, RECT_SET_BACK.h, 8, COL_BG);
     tft.drawRoundRect(RECT_SET_BACK.x, RECT_SET_BACK.y, RECT_SET_BACK.w, RECT_SET_BACK.h, 8, COL_BORDER);
@@ -288,12 +317,12 @@ void uiSettingsDraw(TFT_eSPI& tft, const DeviceConfig& cfg) {
     tft.unloadFont();
 
     // Network & IP status card
-    const int16_t cx = SX(18), cy = SY(168), cw = SCREEN_W - SX(36), ch = SY(66);
+    const int16_t cx = SX(14), cy = SY(158), cw = SCREEN_W - SX(28), ch = SY(76);
     const bool wifiOk = netIsWifiConnected();
     tft.fillRoundRect(cx, cy, cw, ch, 8, COL_SURFACE);
     tft.drawRoundRect(cx, cy, cw, ch, 8, wifiOk ? COL_ACCENT : COL_ERR);
 
-    tft.fillCircle(cx + SX(12), cy + SY(15), SR(4), wifiOk ? COL_OK : COL_ERR);
+    tft.fillCircle(cx + SX(12), cy + SY(16), SR(4), wifiOk ? COL_OK : COL_ERR);
 
     tft.loadFont(SegoeUI14TR);
     String ssidName = (wifiOk && WiFi.SSID().length() > 0) ? WiFi.SSID() : String(cfg.ssid);
@@ -302,24 +331,24 @@ void uiSettingsDraw(TFT_eSPI& tft, const DeviceConfig& cfg) {
     snprintf(netLine, sizeof(netLine), "Ağ: %s", ssidName.c_str());
     tft.setTextDatum(ML_DATUM);
     tft.setTextColor(COL_TEXT, COL_SURFACE);
-    tft.drawString(netLine, cx + SX(22), cy + SY(15));
+    tft.drawString(netLine, cx + SX(22), cy + SY(16));
 
     char rssiBuf[20];
     if (wifiOk) snprintf(rssiBuf, sizeof(rssiBuf), "%d dBm", netGetRssi());
     else strlcpy(rssiBuf, "Bağlı Değil", sizeof(rssiBuf));
     tft.setTextDatum(MR_DATUM);
     tft.setTextColor(wifiOk ? COL_OK : COL_ERR, COL_SURFACE);
-    tft.drawString(rssiBuf, cx + cw - SX(10), cy + SY(15));
+    tft.drawString(rssiBuf, cx + cw - SX(10), cy + SY(16));
 
     char ipBuf[32];
     snprintf(ipBuf, sizeof(ipBuf), "IP: %s", wifiOk ? WiFi.localIP().toString().c_str() : "0.0.0.0");
     tft.setTextDatum(ML_DATUM);
     tft.setTextColor(COL_ACCENT, COL_SURFACE);
-    tft.drawString(ipBuf, cx + SX(10), cy + SY(35));
+    tft.drawString(ipBuf, cx + SX(10), cy + SY(39));
 
     tft.setTextDatum(MR_DATUM);
     tft.setTextColor(COL_MUTED, COL_SURFACE);
-    tft.drawString("deskhub.local", cx + cw - SX(10), cy + SY(35));
+    tft.drawString("deskhub.local", cx + cw - SX(10), cy + SY(39));
 
     char subBuf[64];
     if (batteryHasReading()) {
@@ -331,7 +360,51 @@ void uiSettingsDraw(TFT_eSPI& tft, const DeviceConfig& cfg) {
     }
     tft.setTextDatum(ML_DATUM);
     tft.setTextColor(COL_MUTED, COL_SURFACE);
-    tft.drawString(subBuf, cx + SX(10), cy + SY(54));
+    tft.drawString(subBuf, cx + SX(10), cy + SY(61));
+    tft.unloadFont();
+}
+
+void uiDrawUpdatePrompt(TFT_eSPI& tft, const FirmwareUpdateInfo& upd) {
+    tft.fillScreen(COL_BG);
+    const int16_t cx = SX(16), cy = SY(20), cw = SCREEN_W - SX(32), ch = SY(200);
+    tft.fillRoundRect(cx, cy, cw, ch, 12, COL_SURFACE);
+    tft.drawRoundRect(cx, cy, cw, ch, 12, COL_OK);
+    tft.drawRoundRect(cx + 1, cy + 1, cw - 2, ch - 2, 11, COL_OK);
+
+    tft.fillRoundRect(cx + SX(26), cy + SY(12), cw - SX(52), SY(22), 7, COL_ACCENT);
+    tft.loadFont(SegoeUI14TR);
+    tft.setTextDatum(MC_DATUM);
+    tft.setTextColor(COL_ON_ACCENT, COL_ACCENT);
+    tft.drawString("YAZILIM GÜNCELLEMESİ", SCREEN_W / 2, cy + SY(23));
+    tft.unloadFont();
+
+    char verBuf[40];
+    snprintf(verBuf, sizeof(verBuf), "%s  ->  %s", DESKHUB_VERSION, upd.latestVer);
+    tft.loadFont(SegoeUIBold18TR);
+    tft.setTextDatum(MC_DATUM);
+    tft.setTextColor(COL_OK, COL_SURFACE);
+    tft.drawString(verBuf, SCREEN_W / 2, cy + SY(56));
+    tft.unloadFont();
+
+    tft.loadFont(SegoeUI14TR);
+    tft.setTextDatum(MC_DATUM);
+    tft.setTextColor(COL_TEXT, COL_SURFACE);
+    tft.drawString("GitHub üzerinde yeni sürüm bulundu.", SCREEN_W / 2, cy + SY(84));
+    tft.drawString("Wi-Fi ile şimdi yüklensin mi?", SCREEN_W / 2, cy + SY(103));
+
+    char targetBuf[48];
+    snprintf(targetBuf, sizeof(targetBuf), "Hedef: %s", DESKHUB_TARGET_SLUG);
+    tft.setTextColor(COL_MUTED, COL_SURFACE);
+    tft.drawString(targetBuf, SCREEN_W / 2, cy + SY(124));
+
+    tft.fillRoundRect(RECT_UPD_SKIP.x, RECT_UPD_SKIP.y, RECT_UPD_SKIP.w, RECT_UPD_SKIP.h, 8, COL_BG);
+    tft.drawRoundRect(RECT_UPD_SKIP.x, RECT_UPD_SKIP.y, RECT_UPD_SKIP.w, RECT_UPD_SKIP.h, 8, COL_BORDER);
+    tft.setTextColor(COL_TEXT, COL_BG);
+    tft.drawString("Atla", RECT_UPD_SKIP.x + RECT_UPD_SKIP.w / 2, RECT_UPD_SKIP.y + RECT_UPD_SKIP.h / 2);
+
+    tft.fillRoundRect(RECT_UPD_INSTALL.x, RECT_UPD_INSTALL.y, RECT_UPD_INSTALL.w, RECT_UPD_INSTALL.h, 8, COL_OK);
+    tft.setTextColor(COL_ON_ACCENT, COL_OK);
+    tft.drawString("Güncelle", RECT_UPD_INSTALL.x + RECT_UPD_INSTALL.w / 2, RECT_UPD_INSTALL.y + RECT_UPD_INSTALL.h / 2);
     tft.unloadFont();
 }
 

@@ -103,6 +103,7 @@ struct DeviceConfig {
     uint8_t ledMode;       // LedMode
     uint32_t ledColor;     // 0xRRGGBB for SOLID / WLED effects
     bool batteryEnabled;
+    char skippedUpdateVer[16];
     uint8_t radioStationCount;
     uint8_t radioActiveIdx;
     RadioStation radioStations[MAX_RADIO_STATIONS];
@@ -183,6 +184,18 @@ struct NewsData {
     uint8_t topic;
     uint8_t count;
     NewsItem items[MAX_NEWS_ITEMS];
+    uint32_t updatedAtMs;
+};
+
+struct FirmwareUpdateInfo {
+    bool checked;
+    bool checking;
+    bool available;
+    bool hasError;
+    bool manualTrigger;
+    char latestVer[16];
+    char downloadUrl[192];
+    char statusMsg[48];
     uint32_t updatedAtMs;
 };
 

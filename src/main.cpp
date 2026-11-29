@@ -32,6 +32,7 @@ NewsData g_news{};
 MarketData g_mk{};
 PomodoroState g_pomo{};
 RadioState g_radio{};
+FirmwareUpdateInfo g_upd{};
 
 PageId g_page = PageId::CLOCK;
 int8_t g_alarmEditIdx = -1;
@@ -43,6 +44,7 @@ uint32_t g_lastWxMs = 0;
 uint32_t g_lastNewsMs = 0;
 uint32_t g_lastMkMs = 0;
 uint32_t g_lastRadioUpdatedMs = 0;
+uint32_t g_lastUpdMs = 0;
 uint32_t g_lastChimeMs = 0;
 int g_lastWorldMin = -1;
 int g_lastNightMin = -1;
@@ -51,6 +53,8 @@ bool g_lastFetching = false;
 bool g_dirty = true;
 bool g_webStarted = false;
 bool g_draggingSlider = false;
+bool g_updatePromptOpen = false;
+bool g_updatePromptAutoShown = false;
 uint8_t g_sliderPreviewIdx = 0;
 uint32_t g_autoCycleLastMs = 0;
 uint8_t g_marketFocusRow = 0;
@@ -237,6 +241,24 @@ void handleTouchEvent(const TouchEvent& ev, uint32_t now) {
         return;
     }
 
+    // 2b) GitHub firmware update confirmation modal
+    if (g_updatePromptOpen) {
+        if (ev.type != TouchEventType::TAP && ev.type != TouchEventType::DRAG_END) return;
+        if (RECT_UPD_SKIP.contains(ev.x, ev.y)) {
+            strlcpy(g_cfg.skippedUpdateVer, g_upd.latestVer, sizeof(g_cfg.skippedUpdateVer));
+            saveConfig(g_cfg);
+            g_updatePromptOpen = false;
+            enterPage(g_page);
+        } else if (RECT_UPD_INSTALL.contains(ev.x, ev.y)) {
+            g_updatePromptOpen = false;
+            if (!netPerformGithubOta(g_upd.downloadUrl, onOtaProgress)) {
+                delay(2000);
+                enterPage(PageId::SETTINGS);
+            }
+        }
+        return;
+    }
+
     // 3) Settings sub-page (does not use bottom slider)
     if (g_page == PageId::SETTINGS) {
         if (ev.type != TouchEventType::TAP && ev.type != TouchEventType::DRAG_END) return;
@@ -245,12 +267,21 @@ void handleTouchEvent(const TouchEvent& ev, uint32_t now) {
             runSetupPortal(tft, g_cfg);
         } else if (RECT_SET_CAL.contains(ev.x, ev.y)) {
             runTouchCalibration(tft);
-            uiSettingsDraw(tft, g_cfg);
+            uiSettingsDraw(tft, g_cfg, g_upd);
         } else if (RECT_SET_THEME.contains(ev.x, ev.y)) {
             g_cfg.lightTheme = !g_cfg.lightTheme;
             uiSetLightTheme(g_cfg.lightTheme);
             saveConfig(g_cfg);
-            uiSettingsDraw(tft, g_cfg);
+            uiSettingsDraw(tft, g_cfg, g_upd);
+        } else if (RECT_SET_UPDATE.contains(ev.x, ev.y)) {
+            if (g_upd.available) {
+                g_updatePromptOpen = true;
+                uiDrawUpdatePrompt(tft, g_upd);
+            } else if (!g_upd.checking) {
+                g_upd.checking = true;
+                uiSettingsDraw(tft, g_cfg, g_upd);
+                netRequestUpdateCheck(true);
+            }
         } else if (RECT_SET_BACK.contains(ev.x, ev.y)) {
             enterPage(PageId::MENU);
         }
@@ -607,7 +638,7 @@ void loop() {
 
     handleTouchEvent(touchPoll(tft), now);
     batteryTick(now);
-    if (g_page == PageId::WEATHER && g_wxDetailDay < 0 && !g_draggingSlider && !g_dirty && g_wx.valid && g_ringingIdx < 0) {
+    if (g_page == PageId::WEATHER && g_wxDetailDay < 0 && !g_draggingSlider && !g_dirty && !g_updatePromptOpen && g_wx.valid && g_ringingIdx < 0) {
         uiWeatherTick(tft, g_cfg, g_wx, now);
     }
 
@@ -641,10 +672,27 @@ void loop() {
         netCopyWeather(g_wx);
         netCopyNews(g_news);
         netCopyMarket(g_mk);
+        netCopyUpdateInfo(g_upd);
         radioCopyState(g_radio);
         const bool fetching = netIsFetching();
 
         checkAlarmsAndNight(now);
+
+        if (g_upd.updatedAtMs != g_lastUpdMs) {
+            g_lastUpdMs = g_upd.updatedAtMs;
+            if (g_page == PageId::SETTINGS || g_page == PageId::MENU) {
+                g_dirty = true;
+            }
+            if (g_upd.available && !g_updatePromptOpen && g_ringingIdx < 0 &&
+                g_page != PageId::NIGHT && !g_draggingSlider) {
+                const bool notSkipped = (strcmp(g_upd.latestVer, g_cfg.skippedUpdateVer) != 0);
+                if (g_upd.manualTrigger || (!g_updatePromptAutoShown && notSkipped)) {
+                    g_updatePromptAutoShown = true;
+                    g_updatePromptOpen = true;
+                    uiDrawUpdatePrompt(tft, g_upd);
+                }
+            }
+        }
 
         if (g_wx.updatedAtMs != g_lastWxMs) {
             g_lastWxMs = g_wx.updatedAtMs;
@@ -669,7 +717,7 @@ void loop() {
             }
         }
 
-        if (!g_draggingSlider && g_cfg.autoCycle && g_ringingIdx < 0 &&
+        if (!g_draggingSlider && !g_updatePromptOpen && g_cfg.autoCycle && g_ringingIdx < 0 &&
             (g_page == PageId::CLOCK || g_page == PageId::WEATHER || g_page == PageId::MARKET) &&
             (now - g_autoCycleLastMs) >= AUTO_CYCLE_MS) {
             g_autoCycleLastMs = now;
@@ -688,8 +736,8 @@ void loop() {
             }
         }
 
-        if (g_draggingSlider) {
-            // Keep interactive bottom slider preview undisturbed while finger is dragging
+        if (g_draggingSlider || g_updatePromptOpen) {
+            // Keep interactive slider or update confirmation modal undisturbed
         } else if (g_page == PageId::CLOCK) {
             uiClockTick(tft, g_cfg, g_wx, fetching);
         } else if (g_page == PageId::WORLD) {
@@ -721,7 +769,7 @@ void loop() {
             uiMusicDrawMeter(tft, g_radio);
         }
 
-        if (!g_draggingSlider && g_dirty) {
+        if (!g_draggingSlider && !g_updatePromptOpen && g_dirty) {
             g_dirty = false;
             switch (g_page) {
                 case PageId::WEATHER:
@@ -734,8 +782,8 @@ void loop() {
                 case PageId::NEWS:     uiNewsDraw(tft, g_news, g_newsIdx, fetching); break;
                 case PageId::POMODORO: uiPomodoroDraw(tft, g_pomo, fetching); break;
                 case PageId::MUSIC:    uiMusicDraw(tft, g_radio, fetching); break;
-                case PageId::MENU:     uiMenuDraw(tft, g_cfg); break;
-                case PageId::SETTINGS: uiSettingsDraw(tft, g_cfg); break;
+                case PageId::MENU:     uiMenuDraw(tft, g_cfg, g_upd.available); break;
+                case PageId::SETTINGS: uiSettingsDraw(tft, g_cfg, g_upd); break;
                 case PageId::NIGHT:    uiNightDraw(tft, g_cfg, g_wx); break;
                 default: break;
             }

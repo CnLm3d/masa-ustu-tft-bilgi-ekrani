@@ -9,10 +9,14 @@ constexpr uint8_t SLIDER_PAGE_COUNT = 9;
 constexpr Rect RECT_TOP_PILL   = {SX(212), 0, SX(56), SY(28)};
 constexpr Rect RECT_NAV_SLIDER = {SX(4), SY(206), SCREEN_W - SX(8), SCREEN_H - SY(206)};
 
-constexpr Rect RECT_SET_WIFI  = {SX(18), SY(30),  SX(284), SY(29)};
-constexpr Rect RECT_SET_CAL   = {SX(18), SY(64),  SX(284), SY(29)};
-constexpr Rect RECT_SET_THEME = {SX(18), SY(98),  SX(284), SY(29)};
-constexpr Rect RECT_SET_BACK  = {SX(18), SY(132), SX(284), SY(29)};
+constexpr Rect RECT_SET_WIFI   = {SX(14),  SY(29),  SX(292), SY(28)};
+constexpr Rect RECT_SET_CAL    = {SX(14),  SY(61),  SX(142), SY(28)};
+constexpr Rect RECT_SET_THEME  = {SX(164), SY(61),  SX(142), SY(28)};
+constexpr Rect RECT_SET_UPDATE = {SX(14),  SY(93),  SX(292), SY(30)};
+constexpr Rect RECT_SET_BACK   = {SX(14),  SY(127), SX(292), SY(26)};
+
+constexpr Rect RECT_UPD_SKIP    = {SX(30),  SY(164), SX(122), SY(38)};
+constexpr Rect RECT_UPD_INSTALL = {SX(168), SY(164), SX(122), SY(38)};
 
 constexpr Rect RECT_MENU_TILES[8] = {
     {SX(9),   SY(30),  SX(71), SY(68)}, // 0: Saat
@@ -35,8 +39,9 @@ void drawBottomNav(TFT_eSPI& tft, uint8_t activePageIdx, bool dragging = false);
 uint8_t uiSliderIndexFromX(int16_t px);
 PageId uiSliderPageAt(uint8_t idx);
 
-void uiMenuDraw(TFT_eSPI& tft, const DeviceConfig& cfg);
-void uiSettingsDraw(TFT_eSPI& tft, const DeviceConfig& cfg);
+void uiMenuDraw(TFT_eSPI& tft, const DeviceConfig& cfg, bool hasUpdate = false);
+void uiSettingsDraw(TFT_eSPI& tft, const DeviceConfig& cfg, const FirmwareUpdateInfo& upd);
+void uiDrawUpdatePrompt(TFT_eSPI& tft, const FirmwareUpdateInfo& upd);
 void uiNightDraw(TFT_eSPI& tft, const DeviceConfig& cfg, const WeatherData& wx);
 void uiDrawOtaScreen(TFT_eSPI& tft, uint8_t pct, const char* msg);
 

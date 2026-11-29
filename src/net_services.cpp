@@ -3,6 +3,9 @@
 #include "config.h"
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
+#if HAS_WIFI_OTA
+#include <Update.h>
+#endif
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <freertos/FreeRTOS.h>
@@ -15,6 +18,7 @@ DeviceConfig g_cfg{};
 WeatherData g_weather{};
 NewsData g_news{};
 MarketData g_market{};
+FirmwareUpdateInfo g_update{};
 
 SemaphoreHandle_t g_mutex = nullptr;
 volatile bool g_paused = false;
@@ -22,6 +26,8 @@ volatile bool g_reqWeather = true;
 volatile bool g_reqNews = true;
 volatile bool g_reqMarket = true;
 volatile bool g_reqTime = true;
+volatile bool g_reqUpdateCheck = false;
+volatile bool g_reqUpdateManual = false;
 volatile uint8_t g_targetTopic = 0;
 volatile bool g_fetching = false;
 
@@ -345,6 +351,124 @@ float pctChange(float prev, float curr) {
     return ((curr - prev) / prev) * 100.0f;
 }
 
+int compareSemver(const char* a, const char* b) {
+    auto parse = [](const char* s, int out[3]) {
+        out[0] = out[1] = out[2] = 0;
+        if (!s) return;
+        if (s[0] == 'v' || s[0] == 'V') ++s;
+        sscanf(s, "%d.%d.%d", &out[0], &out[1], &out[2]);
+    };
+    int va[3], vb[3];
+    parse(a, va);
+    parse(b, vb);
+    for (int i = 0; i < 3; ++i) {
+        if (va[i] > vb[i]) return 1;
+        if (va[i] < vb[i]) return -1;
+    }
+    return 0;
+}
+
+bool fetchLatestRelease(bool manual) {
+    if (WiFi.status() != WL_CONNECTED) return false;
+
+    if (xSemaphoreTake(g_mutex, pdMS_TO_TICKS(100))) {
+        g_update.checking = true;
+        g_update.hasError = false;
+        g_update.manualTrigger = manual;
+        strlcpy(g_update.statusMsg, "GitHub kontrol ediliyor...", sizeof(g_update.statusMsg));
+        g_update.updatedAtMs = millis();
+        xSemaphoreGive(g_mutex);
+    }
+
+    String latestTag;
+    {
+        WiFiClientSecure client;
+        client.setInsecure();
+        HTTPClient http;
+        http.useHTTP10(true);
+        http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
+        http.setUserAgent("ESP32-DeskHub");
+        http.setTimeout(9000);
+        const char* hdrs[] = {"Location"};
+        http.collectHeaders(hdrs, 1);
+
+        char latestUrl[128];
+        snprintf(latestUrl, sizeof(latestUrl), "https://github.com/%s/releases/latest", GITHUB_REPO);
+        if (http.begin(client, latestUrl)) {
+            const int code = http.GET();
+            if (code == 301 || code == 302 || code == 307 || code == 308) {
+                String loc = http.header("Location");
+                const int tagPos = loc.lastIndexOf("/tag/");
+                if (tagPos >= 0) {
+                    latestTag = loc.substring(tagPos + 5);
+                    latestTag.trim();
+                    const int qPos = latestTag.indexOf('?');
+                    if (qPos >= 0) latestTag = latestTag.substring(0, qPos);
+                }
+            }
+            http.end();
+        }
+    }
+
+    if (latestTag.length() == 0) {
+        WiFiClientSecure client;
+        client.setInsecure();
+        HTTPClient http;
+        http.useHTTP10(true);
+        http.setUserAgent("ESP32-DeskHub");
+        http.setTimeout(9000);
+        char apiUrl[128];
+        snprintf(apiUrl, sizeof(apiUrl), "https://api.github.com/repos/%s/releases/latest", GITHUB_REPO);
+        if (http.begin(client, apiUrl)) {
+            if (http.GET() == HTTP_CODE_OK) {
+                JsonDocument filter;
+                filter["tag_name"] = true;
+                JsonDocument doc;
+                if (!deserializeJson(doc, http.getStream(), DeserializationOption::Filter(filter))) {
+                    const char* t = doc["tag_name"] | "";
+                    latestTag = t;
+                    latestTag.trim();
+                }
+            }
+            http.end();
+        }
+    }
+
+    if (latestTag.length() == 0) {
+        if (xSemaphoreTake(g_mutex, pdMS_TO_TICKS(100))) {
+            g_update.checking = false;
+            g_update.checked = true;
+            g_update.hasError = true;
+            strlcpy(g_update.statusMsg, "Sürüm kontrolü başarısız", sizeof(g_update.statusMsg));
+            g_update.updatedAtMs = millis();
+            xSemaphoreGive(g_mutex);
+        }
+        return false;
+    }
+
+    const bool newer = compareSemver(latestTag.c_str(), DESKHUB_VERSION) > 0;
+    if (xSemaphoreTake(g_mutex, pdMS_TO_TICKS(100))) {
+        g_update.checking = false;
+        g_update.checked = true;
+        g_update.hasError = false;
+        g_update.manualTrigger = manual;
+        strlcpy(g_update.latestVer, latestTag.c_str(), sizeof(g_update.latestVer));
+        g_update.available = newer;
+        if (newer) {
+            snprintf(g_update.downloadUrl, sizeof(g_update.downloadUrl),
+                     "https://github.com/%s/releases/download/%s/esp32_deskhub_%s_%s_OTA.bin",
+                     GITHUB_REPO, latestTag.c_str(), latestTag.c_str(), DESKHUB_TARGET_SLUG);
+            snprintf(g_update.statusMsg, sizeof(g_update.statusMsg), "Yeni sürüm: %s", latestTag.c_str());
+        } else {
+            g_update.downloadUrl[0] = '\0';
+            snprintf(g_update.statusMsg, sizeof(g_update.statusMsg), "Güncel (%s)", DESKHUB_VERSION);
+        }
+        g_update.updatedAtMs = millis();
+        xSemaphoreGive(g_mutex);
+    }
+    return true;
+}
+
 bool fetchMarket() {
     if (WiFi.status() != WL_CONNECTED) return false;
 
@@ -503,7 +627,9 @@ void netTask(void* param) {
     uint32_t lastWeatherMs = 0;
     uint32_t lastNewsMs = 0;
     uint32_t lastMarketMs = 0;
+    uint32_t lastUpdateCheckMs = 0;
     uint32_t lastWifiCheckMs = 0;
+    uint32_t connectedSinceMs = 0;
 
     for (;;) {
         if (g_paused) {
@@ -514,10 +640,12 @@ void netTask(void* param) {
         const uint32_t now = millis();
         if (WiFi.status() != WL_CONNECTED && (now - lastWifiCheckMs) > 15000) {
             lastWifiCheckMs = now;
+            connectedSinceMs = 0;
             WiFi.reconnect();
         }
 
         if (WiFi.status() == WL_CONNECTED) {
+            if (connectedSinceMs == 0) connectedSinceMs = now;
             if (g_reqTime) {
                 g_reqTime = false;
                 configTzTime(DEFAULT_TZ, NTP_SERVER_1, NTP_SERVER_2);
@@ -547,6 +675,22 @@ void netTask(void* param) {
                     g_fetching = true;
                     if (fetchGoogleNews(topic)) lastNewsMs = millis();
                     else if (lastNewsMs == 0) lastNewsMs = millis() - NEWS_REFRESH_MS + 30000UL;
+                    g_fetching = false;
+                }
+
+                const bool autoDue = (lastUpdateCheckMs == 0)
+                    ? ((now - connectedSinceMs) >= 12000UL)
+                    : ((now - lastUpdateCheckMs) >= UPDATE_CHECK_INTERVAL_MS);
+                if (g_reqUpdateCheck || autoDue) {
+                    const bool manual = g_reqUpdateManual;
+                    g_reqUpdateCheck = false;
+                    g_reqUpdateManual = false;
+                    g_fetching = true;
+                    if (fetchLatestRelease(manual)) {
+                        lastUpdateCheckMs = millis();
+                    } else if (lastUpdateCheckMs == 0) {
+                        lastUpdateCheckMs = millis() - UPDATE_CHECK_INTERVAL_MS + 120000UL;
+                    }
                     g_fetching = false;
                 }
             }
@@ -582,6 +726,10 @@ void netRequestWeatherRefresh() { g_reqWeather = true; }
 void netRequestNewsRefresh(uint8_t topicIdx) { g_targetTopic = topicIdx; g_reqNews = true; }
 void netRequestMarketRefresh() { g_reqMarket = true; }
 void netRequestTimeSync() { g_reqTime = true; }
+void netRequestUpdateCheck(bool manual) {
+    if (manual) g_reqUpdateManual = true;
+    g_reqUpdateCheck = true;
+}
 
 bool netCopyWeather(WeatherData& out) {
     if (!g_mutex) return false;
@@ -611,6 +759,141 @@ bool netCopyMarket(MarketData& out) {
         return true;
     }
     return false;
+}
+
+bool netCopyUpdateInfo(FirmwareUpdateInfo& out) {
+    if (!g_mutex) return false;
+    if (xSemaphoreTake(g_mutex, pdMS_TO_TICKS(25))) {
+        out = g_update;
+        xSemaphoreGive(g_mutex);
+        return true;
+    }
+    return false;
+}
+
+bool netPerformGithubOta(const char* url, OtaProgressCb cb) {
+#if !HAS_WIFI_OTA
+    (void)url;
+    if (cb) cb(0, "OTA bu hedefte devre dışı");
+    return false;
+#else
+    if (!url || url[0] == '\0' || WiFi.status() != WL_CONNECTED) {
+        if (cb) cb(0, "Wi-Fi bağlantısı yok");
+        return false;
+    }
+
+    radioStop();
+    netPause(true);
+    delay(150);
+    if (cb) cb(0, "GitHub sunucusuna bağlanılıyor...");
+
+    String curUrl(url);
+    bool success = false;
+    const char* errMsg = "GitHub OTA indirilemedi";
+
+    for (int hop = 0; hop < 5; ++hop) {
+        WiFiClientSecure client;
+        client.setInsecure();
+        HTTPClient http;
+        http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
+        http.setUserAgent("ESP32-DeskHub");
+        http.setTimeout(15000);
+        const char* hdrs[] = {"Location"};
+        http.collectHeaders(hdrs, 1);
+
+        if (!http.begin(client, curUrl)) {
+            errMsg = "HTTPS bağlantısı kurulamadı";
+            break;
+        }
+
+        const int code = http.GET();
+        if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+            String nextLoc = http.header("Location");
+            http.end();
+            if (nextLoc.length() == 0) {
+                errMsg = "Yönlendirme adresi boş";
+                break;
+            }
+            curUrl = nextLoc;
+            if (cb) cb(2, "İndirme adresi çözülüyor...");
+            continue;
+        }
+
+        if (code != HTTP_CODE_OK) {
+            http.end();
+            errMsg = "Dosya sunucuda bulunamadı";
+            break;
+        }
+
+        const int contentLen = http.getSize();
+        if (contentLen > 0 && contentLen < 100000) {
+            http.end();
+            errMsg = "Geçersiz firmware boyutu";
+            break;
+        }
+
+        const size_t updateSize = (contentLen > 0) ? static_cast<size_t>(contentLen) : UPDATE_SIZE_UNKNOWN;
+        if (!Update.begin(updateSize, U_FLASH)) {
+            http.end();
+            errMsg = "Flash alanı yetersiz";
+            break;
+        }
+
+        WiFiClient* stream = http.getStreamPtr();
+        uint8_t buf[2048];
+        size_t written = 0;
+        uint8_t lastPct = 255;
+        uint32_t lastDataMs = millis();
+
+        while (http.connected() || (stream && stream->available() > 0)) {
+            const int avail = stream ? stream->available() : 0;
+            if (avail <= 0) {
+                if (contentLen > 0 && written >= static_cast<size_t>(contentLen)) break;
+                if ((millis() - lastDataMs) > 15000UL) break;
+                delay(2);
+                continue;
+            }
+            lastDataMs = millis();
+            const size_t toRead = min<size_t>(sizeof(buf), static_cast<size_t>(avail));
+            const int rd = stream->readBytes(buf, toRead);
+            if (rd <= 0) continue;
+
+            if (Update.write(buf, static_cast<size_t>(rd)) != static_cast<size_t>(rd)) {
+                errMsg = "Flash yazma hatası";
+                break;
+            }
+            written += static_cast<size_t>(rd);
+
+            if (contentLen > 0) {
+                const uint8_t pct = static_cast<uint8_t>(min<uint64_t>(99ULL, (static_cast<uint64_t>(written) * 100ULL) / static_cast<uint64_t>(contentLen)));
+                if (pct != lastPct && (lastPct == 255 || pct - lastPct >= 2)) {
+                    lastPct = pct;
+                    if (cb) cb(pct, "GitHub OTA indiriliyor...");
+                }
+            }
+            yield();
+            if (contentLen > 0 && written >= static_cast<size_t>(contentLen)) break;
+        }
+
+        http.end();
+        if (written > 100000 && Update.end(true)) {
+            success = true;
+            if (cb) cb(100, "Tamamlandı! Yeniden başlıyor...");
+            delay(500);
+            ESP.restart();
+        } else {
+            Update.abort();
+            errMsg = "OTA doğrulama hatası";
+        }
+        break;
+    }
+
+    if (!success) {
+        netPause(false);
+        if (cb) cb(0, errMsg);
+    }
+    return success;
+#endif
 }
 
 bool netIsFetching() { return g_fetching; }
