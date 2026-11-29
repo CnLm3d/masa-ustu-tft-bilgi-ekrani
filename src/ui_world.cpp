@@ -7,6 +7,20 @@
 #include "ui_common.h"
 #include <time.h>
 
+namespace {
+String fitUtf8Width(TFT_eSPI& tft, const char* raw, int16_t maxW) {
+    String s(raw ? raw : "");
+    if (tft.textWidth(s) <= maxW) return s;
+    while (s.length() > 1 && tft.textWidth(s + "..") > maxW) {
+        size_t i = s.length() - 1;
+        while (i > 0 && (static_cast<uint8_t>(s[i]) & 0xC0) == 0x80) --i;
+        s = s.substring(0, i);
+        s.trim();
+    }
+    return s + "..";
+}
+} // namespace
+
 void uiWorldDraw(TFT_eSPI& tft, const DeviceConfig& cfg, bool fetching) {
     tft.fillScreen(COL_BG);
     drawTopBar(tft, "Dünya Saatleri", "Ayar", netGetRssi(), netIsWifiConnected(), fetching);
@@ -21,11 +35,11 @@ void uiWorldDraw(TFT_eSPI& tft, const DeviceConfig& cfg, bool fetching) {
     }
 
     const int16_t cw = SX(146);
-    const int16_t ch = SY(82);
+    const int16_t ch = SY(84);
     const int16_t gapX = SX(8);
-    const int16_t gapY = SY(8);
+    const int16_t gapY = SY(6);
     const int16_t sx = SX(10);
-    const int16_t sy = SY(32);
+    const int16_t sy = SY(28);
 
     for (int i = 0; i < 4; ++i) {
         const int col = i % 2;
@@ -42,12 +56,13 @@ void uiWorldDraw(TFT_eSPI& tft, const DeviceConfig& cfg, bool fetching) {
         gmtime_r(&cityTime, &ct);
 
         const bool isDay = timeValid ? (ct.tm_hour >= 6 && ct.tm_hour < 19) : true;
-        tft.fillCircle(x + cw - SX(16), y + SY(15), SR(5), isDay ? COL_ACCENT_2 : (uiIsLightTheme() ? COL_ACCENT : 0x9DDF));
+        tft.fillCircle(x + cw - SX(14), y + SY(13), SR(4), isDay ? COL_ACCENT_2 : (uiIsLightTheme() ? COL_ACCENT : 0x9DDF));
 
         tft.loadFont(SegoeUIBold18TR);
-        tft.setTextDatum(TL_DATUM);
-        tft.setTextColor(COL_ACCENT, COL_SURFACE);
-        tft.drawString(wc.name, x + SX(10), y + SY(6));
+        tft.setTextDatum(ML_DATUM);
+        tft.setTextColor(COL_ACCENT);
+        String cityLbl = fitUtf8Width(tft, wc.name, cw - SX(32));
+        tft.drawString(cityLbl, x + SX(10), y + SY(14));
         tft.unloadFont();
 
         char hhBuf[4], mmBuf[4];
@@ -59,12 +74,12 @@ void uiWorldDraw(TFT_eSPI& tft, const DeviceConfig& cfg, bool fetching) {
             strlcpy(mmBuf, "--", sizeof(mmBuf));
         }
         tft.loadFont(SegoeUIBold42Temp);
-        tft.setTextDatum(TL_DATUM);
-        tft.setTextColor(COL_TEXT, COL_SURFACE);
-        tft.drawString(hhBuf, x + SX(10), y + SY(26));
-        tft.fillCircle(x + SX(62), y + SY(40), SR(2), COL_ACCENT);
-        tft.fillCircle(x + SX(62), y + SY(51), SR(2), COL_ACCENT);
-        tft.drawString(mmBuf, x + SX(68), y + SY(26));
+        tft.setTextDatum(L_BASELINE);
+        tft.setTextColor(COL_TEXT);
+        tft.drawString(hhBuf, x + SX(14), y + SY(58));
+        tft.fillCircle(x + SX(70), y + SY(38), SR(2), COL_ACCENT);
+        tft.fillCircle(x + SX(70), y + SY(49), SR(2), COL_ACCENT);
+        tft.drawString(mmBuf, x + SX(78), y + SY(58));
         tft.unloadFont();
 
         const int offH = wc.utcOffsetMin / 60;
@@ -79,9 +94,10 @@ void uiWorldDraw(TFT_eSPI& tft, const DeviceConfig& cfg, bool fetching) {
         else snprintf(meta, sizeof(meta), "%s • UTC%+d:%02d", dayRel, offH, offM);
 
         tft.loadFont(SegoeUI14TR);
-        tft.setTextDatum(BL_DATUM);
-        tft.setTextColor(COL_MUTED, COL_SURFACE);
-        tft.drawString(meta, x + SX(10), y + ch - SY(5));
+        tft.setTextDatum(L_BASELINE);
+        tft.setTextColor(COL_MUTED);
+        String metaLbl = fitUtf8Width(tft, meta, cw - SX(20));
+        tft.drawString(metaLbl, x + SX(10), y + ch - SY(8));
         tft.unloadFont();
     }
 
