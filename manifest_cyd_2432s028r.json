@@ -1,13 +1,13 @@
 {
-  "name": "ESP32 DeskHub v5.2.0 (CYD 2.8\" ESP32-2432S028R)",
-  "version": "5.2.0",
+  "name": "ESP32 DeskHub v5.3.0 (CYD 2.8\" ESP32-2432S028R)",
+  "version": "5.3.0",
   "new_install_prompt_erase": true,
   "builds": [
     {
       "chipFamily": "ESP32",
       "parts": [
         {
-          "path": "firmware/esp32_deskhub_v5.2.0_cyd_2432s028r_2.8inch_FULL_USB_0x0.bin",
+          "path": "firmware/esp32_deskhub_v5.3.0_cyd_2432s028r_2.8inch_FULL_USB_0x0.bin",
           "offset": 0
         }
       ]
