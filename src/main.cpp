@@ -734,12 +734,14 @@ void loop() {
         }
 
         if (!g_draggingSlider && !g_updatePromptOpen && g_cfg.autoCycle && g_ringingIdx < 0 &&
-            (g_page == PageId::CLOCK || g_page == PageId::WEATHER || g_page == PageId::MARKET) &&
-            (now - g_autoCycleLastMs) >= AUTO_CYCLE_MS) {
-            g_autoCycleLastMs = now;
-            if (g_page == PageId::CLOCK) enterPage(PageId::WEATHER);
-            else if (g_page == PageId::WEATHER) enterPage(PageId::MARKET);
-            else enterPage(PageId::CLOCK);
+            (g_page == PageId::CLOCK || (g_page == PageId::WEATHER && g_wxDetailDay < 0) || g_page == PageId::MARKET)) {
+            const uint32_t holdMs = (g_page == PageId::CLOCK) ? AUTO_CYCLE_CLOCK_HOLD_MS : AUTO_CYCLE_MS;
+            if ((now - g_autoCycleLastMs) >= holdMs) {
+                g_autoCycleLastMs = now;
+                if (g_page == PageId::CLOCK) enterPage(PageId::WEATHER);
+                else if (g_page == PageId::WEATHER) enterPage(PageId::MARKET);
+                else enterPage(PageId::CLOCK);
+            }
         }
 
         if (g_cfg.autoCycle && (g_page == PageId::WEATHER || g_page == PageId::MARKET)) {

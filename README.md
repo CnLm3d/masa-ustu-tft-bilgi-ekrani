@@ -1,11 +1,11 @@
-# ESP32 DeskHub v5.6.0 — Dokunmatik TFT Bilgi İstasyonu, MP3 İnternet Radyosu, CYD 2.8" & WLED
+# ESP32 DeskHub v5.7.0 — Dokunmatik TFT Bilgi İstasyonu, MP3 İnternet Radyosu, CYD 2.8" & WLED
 
 <p align="center">
   <img src="https://img.shields.io/badge/Platform-ESP32%20%7C%20ESP32--C3-00979D?style=for-the-badge&logo=espressif" alt="ESP32">
   <img src="https://img.shields.io/badge/Display-2.4%22%20%7C%202.8%22%20CYD%20%7C%204%22%20Waveshare-3893FF?style=for-the-badge" alt="Display">
   <img src="https://img.shields.io/badge/Radio-PCM5102A%20%7C%20CYD%20DAC%20MP3-1DB954?style=for-the-badge" alt="Radio">
   <img src="https://img.shields.io/badge/LED-WS2812B%20(1--60)%20%2B%2016%20WLED-FFA400?style=for-the-badge" alt="LED">
-  <img src="https://img.shields.io/badge/OTA-Wi--Fi%20%26%20GitHub%20OTA%20v5.6.0-2DD264?style=for-the-badge" alt="OTA">
+  <img src="https://img.shields.io/badge/OTA-Wi--Fi%20%26%20GitHub%20OTA%20v5.7.0-2DD264?style=for-the-badge" alt="OTA">
 </p>
 
 **2.4" 320×240 (`TJCTM24024-SPI` ILI9341)**, **2.8" CYD (`ESP32-2432S028R` tek micro-USB)** ve **Waveshare 4" 480×320 (`RPi LCD (A)` ILI9486 + XPT2046)** dokunmatik ekranlar, **MP3 İnternet Radyosu**, **1–60 adet WS2812B / WLED efektli LED**, **Wi-Fi OTA güncelleme** ve **Aydınlık / Karanlık tema** destekli masaüstü bilgi ve ses istasyonu.
@@ -46,6 +46,10 @@
 </details>
 
 ---
+
+### v5.7.0 Yenilikleri: 15 Dakikada Bir 45+45 sn Otomatik Döngü
+
+- **Akıllı Döngü Zamanlaması:** `45sn Döngü` açıkken cihaz **15 dakika** boyunca `Saat` ekranında bekler, ardından **1 kez `Hava` (45 sn) → `Piyasa` (45 sn)** turu atıp `Saat` ekranına döner ve yeni 15 dakikalık sayacı başlatır. Menü düğmesi yerinde bırakılmıştır.
 
 ### v5.6.0 Yenilikleri: CYD Dahili LDR Otomatik Parlaklık & Karanlıkta Gece Modu
 

@@ -85,7 +85,7 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
 <body>
 <div class="wrap">
   <div class="hdr">
-    <h1>ESP32 DeskHub v5.6 • Kontrol Paneli</h1>
+    <h1>ESP32 DeskHub v5.7 • Kontrol Paneli</h1>
     <div class="pills">
       <span class="pill" id="pSsid">Ağ: ...</span>
       <span class="pill" id="pIp">IP: ...</span>

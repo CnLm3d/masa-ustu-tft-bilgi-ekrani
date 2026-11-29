@@ -77,7 +77,7 @@ constexpr char DEFAULT_TZ[]        = "TRT-3";
 constexpr char NTP_SERVER_1[]      = "pool.ntp.org";
 constexpr char NTP_SERVER_2[]      = "tr.pool.ntp.org";
 constexpr char MDNS_HOSTNAME[]     = "deskhub";
-constexpr char DESKHUB_VERSION[]   = "v5.6.0";
+constexpr char DESKHUB_VERSION[]   = "v5.7.0";
 constexpr char GITHUB_REPO[]       = "CnLm3d/masa-ustu-tft-bilgi-ekrani";
 constexpr uint32_t UPDATE_CHECK_INTERVAL_MS = 6UL * 60UL * 60UL * 1000UL;
 #if defined(CYD_2432S028R)
@@ -95,6 +95,7 @@ constexpr uint32_t WEATHER_REFRESH_MS      = 15UL * 60UL * 1000UL;
 constexpr uint32_t NEWS_REFRESH_MS         = 10UL * 60UL * 1000UL;
 constexpr uint32_t MARKET_REFRESH_MS       = 10UL * 60UL * 1000UL;
 constexpr uint32_t AUTO_CYCLE_MS           = 45000UL;
+constexpr uint32_t AUTO_CYCLE_CLOCK_HOLD_MS = 15UL * 60UL * 1000UL;
 constexpr uint32_t NEWS_AUTO_CYCLE_MS      = 12000UL;
 constexpr uint32_t WIFI_CONNECT_TIMEOUT_MS = 12000UL;
 
