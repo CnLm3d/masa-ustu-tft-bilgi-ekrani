@@ -90,7 +90,7 @@
   <main>
     <section id="genel">
       <h2>🏠 ESP32 DeskHub v5.7.0 Wiki &amp; Kurulum Merkezi</h2>
-      <p class="lead">2.4" TFT, <strong>2.8" CYD (ESP32-2432S028R tek USB)</strong> ve Waveshare 4" ekranlar; <strong>MP3 İnternet Radyosu</strong>, <strong>1–60 WS2812B + 16 WLED efekti</strong>, <strong>Wi-Fi ağ tarama portalı</strong>, <strong>Türkiye 81 il</strong>, 7 saat teması, <strong>cihaz içi GitHub sürüm kontrolü &amp; HTTPS OTA</strong>, <strong>3B uzayda birleşen CnLm3D açılış ekranı</strong>, <strong>3 canlı animasyonlu hava durumu stili</strong>, <strong>24 saatlik tahmin alt sayfası</strong>, <strong>döngü saat rozeti</strong> ve <strong>Wi-Fi OTA</strong> destekli masaüstü istasyon.</p>
+      <p class="lead">2.4" TFT ve Waveshare 4" ekranlar; <strong>MP3 İnternet Radyosu</strong>, <strong>1–60 WS2812B + 16 WLED efekti</strong>, <strong>Wi-Fi ağ tarama portalı</strong>, <strong>Türkiye 81 il</strong>, 7 saat teması, <strong>cihaz içi GitHub sürüm kontrolü &amp; HTTPS OTA</strong>, <strong>3B uzayda birleşen CnLm3D açılış ekranı</strong>, <strong>3 canlı animasyonlu hava durumu stili</strong>, <strong>24 saatlik tahmin alt sayfası</strong>, <strong>döngü saat rozeti</strong> ve <strong>Wi-Fi OTA</strong> destekli masaüstü istasyon.</p>
       <img src="media/v5_real_hardware_gallery.png" alt="ESP32 DeskHub v5.0.1 Gerçek Donanım Galerisi">
       <div class="grid3" style="margin-top:14px;">
         <div class="box"><img src="media/anim_flip_clock.gif" alt="Yaprak Saat"><div style="text-align:center;font-size:12px;margin-top:6px;font-weight:700;">Yaprak Saat (3D Animasyon)</div></div>
@@ -118,11 +118,6 @@
           <span class="tag">KOMPAKT</span>
           <div style="font-weight:800;font-size:15px;">ESP32-C3 Mini • 2.4" ILI9341</div>
           <div style="font-size:12.5px;color:var(--mu);margin-top:4px;">320×240 Dokunmatik • GPIO 1 LED • Wi-Fi OTA</div>
-        </div>
-        <div class="board-card" id="bc_cyd_2432s028r" onclick="pickBoard('cyd_2432s028r')">
-          <span class="tag" style="background:rgba(45,210,100,.15);color:var(--ok);">YENİ • CYD 2.8"</span>
-          <div style="font-weight:800;font-size:15px;">CYD 2.8" • ESP32-2432S028R</div>
-          <div style="font-size:12.5px;color:var(--mu);margin-top:4px;">Tek Micro-USB • Dahili RGB/WLED • GPIO 26 Hoparlör • LDR Oto Parlaklık &amp; Batarya %</div>
         </div>
       </div>
 
@@ -288,16 +283,6 @@
           </table>
         </div>
       </div>
-      <h3>2.8" CYD (`ESP32-2432S028R` Tek Micro-USB)</h3>
-      <div class="box" style="margin-bottom:14px;">
-        <table>
-          <tr><th>Birim</th><th>Pinler</th><th>Not</th></tr>
-          <tr><td><code>ILI9341 TFT (HSPI)</code></td><td><code>MOSI=13, MISO=12, SCK=14, CS=15, DC=2, BL=21</code></td><td>Dahili ekran &amp; PWM arka ışık</td></tr>
-          <tr><td><code>XPT2046 Touch (VSPI)</code></td><td><code>CLK=25, MISO=39, MOSI=32, CS=33, IRQ=36</code></td><td>Ayrı SPI hattı + 4 köşe kalibrasyon</td></tr>
-          <tr><td><code>RGB LED / WS2812B</code></td><td><code>R=4, G=16, B=17</code> / <code>GPIO 27 (CN1)</code></td><td>Web UI'dan WLED efekt seçimi</td></tr>
-          <tr><td><code>Hoparlör / Batarya</code></td><td><code>GPIO 26 (DAC)</code> / <code>GPIO 35 (100k/100k)</code></td><td>Pil yoksa üst barda USB gösterir</td></tr>
-        </table>
-      </div>
       <h3>Waveshare 4" RPi LCD (A) 26-Pin Haritası</h3>
       <div class="grid2">
         <img src="media/waveshare_4inch_back_pinout.png" alt="Waveshare 4 inch 26-pin arka yerleşim">
@@ -358,16 +343,10 @@ const BOARDS={
     sub:'GPIO 1 LED • SPI (4/5/6/7/2/3/10) • Tam USB 0x0 İmaj',
     manifest:'manifest_esp32c3.json',
     ota:'https://github.com/CnLm3d/masa-ustu-tft-bilgi-ekrani/releases/download/v5.7.0/esp32_deskhub_v5.7.0_esp32c3_2.4inch_OTA.bin'
-  },
-  cyd_2432s028r:{
-    title:'Seçili Kart: ESP32 DeskHub v5.7.0 (CYD 2.8" ESP32-2432S028R)',
-    sub:'Tek Micro-USB • Dahili RGB / WS2812B (GPIO 27) • DAC Hoparlör (GPIO 26) • Tam USB 0x0 İmaj',
-    manifest:'manifest_cyd_2432s028r.json',
-    ota:'https://github.com/CnLm3d/masa-ustu-tft-bilgi-ekrani/releases/download/v5.7.0/esp32_deskhub_v5.7.0_cyd_2432s028r_2.8inch_OTA.bin'
   }
 };
 function pickBoard(k){
-  ['esp32dev','esp32dev_4inch','esp32c3','cyd_2432s028r'].forEach(id=>document.getElementById('bc_'+id).classList.toggle('on',id===k));
+  ['esp32dev','esp32dev_4inch','esp32c3'].forEach(id=>document.getElementById('bc_'+id).classList.toggle('on',id===k));
   const b=BOARDS[k];
   document.getElementById('selTitle').textContent=b.title;
   document.getElementById('selSub').textContent=b.sub;
