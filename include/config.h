@@ -77,7 +77,7 @@ constexpr char DEFAULT_TZ[]        = "TRT-3";
 constexpr char NTP_SERVER_1[]      = "pool.ntp.org";
 constexpr char NTP_SERVER_2[]      = "tr.pool.ntp.org";
 constexpr char MDNS_HOSTNAME[]     = "deskhub";
-constexpr char DESKHUB_VERSION[]   = "v5.5.0";
+constexpr char DESKHUB_VERSION[]   = "v5.6.0";
 constexpr char GITHUB_REPO[]       = "CnLm3d/masa-ustu-tft-bilgi-ekrani";
 constexpr uint32_t UPDATE_CHECK_INTERVAL_MS = 6UL * 60UL * 60UL * 1000UL;
 #if defined(CYD_2432S028R)

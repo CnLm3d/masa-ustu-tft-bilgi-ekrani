@@ -103,6 +103,10 @@ struct DeviceConfig {
     uint8_t ledMode;       // LedMode
     uint32_t ledColor;     // 0xRRGGBB for SOLID / WLED effects
     bool batteryEnabled;
+    bool ldrEnabled;
+    bool ldrAutoNight;
+    uint8_t ldrMinBri;
+    uint8_t ldrMaxBri;
     char skippedUpdateVer[16];
     uint8_t radioStationCount;
     uint8_t radioActiveIdx;

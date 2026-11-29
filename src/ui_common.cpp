@@ -3,6 +3,7 @@
 #include "fonts/SegoeUI14TR.h"
 #include "fonts/SegoeUIBold18TR.h"
 #include "fonts/SegoeUIBold88Digits.h"
+#include "light_sensor.h"
 #include "net_services.h"
 #include <WiFi.h>
 #include <time.h>
@@ -281,8 +282,16 @@ void uiSettingsDraw(TFT_eSPI& tft, const DeviceConfig& cfg, const FirmwareUpdate
     tft.fillRoundRect(RECT_SET_THEME.x, RECT_SET_THEME.y, RECT_SET_THEME.w, RECT_SET_THEME.h, 8, COL_SURFACE);
     tft.drawRoundRect(RECT_SET_THEME.x, RECT_SET_THEME.y, RECT_SET_THEME.w, RECT_SET_THEME.h, 8, COL_OK);
     tft.setTextColor(COL_TEXT, COL_SURFACE);
-    tft.drawString(cfg.lightTheme ? "Aydınlık Mod" : "Karanlık Mod",
+    tft.drawString(cfg.lightTheme ? "Aydınlık" : "Karanlık",
                    RECT_SET_THEME.x + RECT_SET_THEME.w / 2, RECT_SET_THEME.y + RECT_SET_THEME.h / 2);
+
+    const uint16_t ldrBd = ldrIsSupported() ? (cfg.ldrEnabled ? COL_CYAN : COL_BORDER) : COL_BORDER;
+    const uint16_t ldrFg = ldrIsSupported() ? (cfg.ldrEnabled ? COL_CYAN : COL_TEXT) : COL_MUTED;
+    tft.fillRoundRect(RECT_SET_LDR.x, RECT_SET_LDR.y, RECT_SET_LDR.w, RECT_SET_LDR.h, 8, COL_SURFACE);
+    tft.drawRoundRect(RECT_SET_LDR.x, RECT_SET_LDR.y, RECT_SET_LDR.w, RECT_SET_LDR.h, 8, ldrBd);
+    tft.setTextColor(ldrFg, COL_SURFACE);
+    tft.drawString(ldrIsSupported() ? (cfg.ldrEnabled ? "Işık: Oto" : "Işık: Sabit") : "Işık: -",
+                   RECT_SET_LDR.x + RECT_SET_LDR.w / 2, RECT_SET_LDR.y + RECT_SET_LDR.h / 2);
 
     uint16_t updBg = COL_SURFACE;
     uint16_t updBd = COL_CYAN;
@@ -351,9 +360,15 @@ void uiSettingsDraw(TFT_eSPI& tft, const DeviceConfig& cfg, const FirmwareUpdate
     tft.drawString("deskhub.local", cx + cw - SX(10), cy + SY(39));
 
     char subBuf[64];
-    if (batteryHasReading()) {
+    if (batteryHasReading() && ldrIsSupported()) {
+        snprintf(subBuf, sizeof(subBuf), "%s • Bat:%%%u • Işık:%%%u",
+                 cfg.city, batteryGetPercent(), ldrGetLightPercent());
+    } else if (batteryHasReading()) {
         snprintf(subBuf, sizeof(subBuf), "Şehir: %s • Bat: %%%u (%.2fV)",
                  cfg.city, batteryGetPercent(), batteryGetVoltage());
+    } else if (ldrIsSupported()) {
+        snprintf(subBuf, sizeof(subBuf), "Şehir: %s • Işık:%%%u • Ekran:%%%u",
+                 cfg.city, ldrGetLightPercent(), ldrGetBacklightPercent());
     } else {
         snprintf(subBuf, sizeof(subBuf), "Şehir: %s • Güç: USB • LED:%u",
                  cfg.city, cfg.ledCount);

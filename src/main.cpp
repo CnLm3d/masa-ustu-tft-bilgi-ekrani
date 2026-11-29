@@ -4,6 +4,7 @@
 #include "fonts/SegoeUI14TR.h"
 #include "fonts/SegoeUIBold18TR.h"
 #include "led_strip.h"
+#include "light_sensor.h"
 #include "net_services.h"
 #include "storage_portal.h"
 #include "touch_input.h"
@@ -71,14 +72,6 @@ bool g_ringInvert = false;
 // Night mode wake override (touch wakes for 2 minutes)
 uint32_t g_nightWakeUntilMs = 0;
 
-void setBacklight(uint8_t level) {
-#ifdef CYD_2432S028R
-    ledcWrite(CYD_BL_PIN, level);
-#else
-    (void)level;
-#endif
-}
-
 void showSplash(const char* subText) {
     uiBootSplashStatus(tft, subText);
 }
@@ -127,7 +120,7 @@ void enterPage(PageId nextPage) {
     g_autoCycleLastMs = millis();
     g_dirty = true;
     webUiSetActivePage(g_page);
-    setBacklight(g_page == PageId::NIGHT ? 24 : 255);
+    ldrTick(millis(), g_cfg, g_page == PageId::NIGHT);
     if (g_page == PageId::CLOCK) {
         uiClockEnter(tft, g_cfg, g_wx);
         g_dirty = false;
@@ -198,16 +191,33 @@ void checkAlarmsAndNight(uint32_t now) {
         }
     }
 
-    // Auto Night Mode check (when idle on Clock)
-    if (g_cfg.nightEnabled && g_ringingIdx < 0 && now >= g_nightWakeUntilMs) {
-        const uint8_t h = static_cast<uint8_t>(ti.tm_hour);
-        const uint8_t s = g_cfg.nightStartHour;
-        const uint8_t e = g_cfg.nightEndHour;
-        const bool inNight = (s < e) ? (h >= s && h < e) : (h >= s || h < e);
-        if (inNight && g_page == PageId::CLOCK) {
+    // Auto Night Mode check (scheduled hours and/or sustained LDR darkness)
+    if (g_ringingIdx < 0 && now >= g_nightWakeUntilMs) {
+        bool wantNight = false;
+        bool hasSchedule = false;
+        bool inSchedule = false;
+        if (g_cfg.nightEnabled) {
+            hasSchedule = true;
+            const uint8_t h = static_cast<uint8_t>(ti.tm_hour);
+            const uint8_t s = g_cfg.nightStartHour;
+            const uint8_t e = g_cfg.nightEndHour;
+            inSchedule = (s < e) ? (h >= s && h < e) : (h >= s || h < e);
+            if (inSchedule) wantNight = true;
+        }
+        const bool ldrNightEn = (g_cfg.ldrAutoNight && ldrIsSupported());
+        if (ldrNightEn && ldrIsDarkSustained()) {
+            wantNight = true;
+        }
+
+        const bool canEnterNight = (g_page == PageId::CLOCK || (ldrNightEn && (g_page == PageId::WEATHER || g_page == PageId::MARKET)));
+        if (wantNight && canEnterNight) {
             enterPage(PageId::NIGHT);
-        } else if (!inNight && g_page == PageId::NIGHT) {
-            enterPage(PageId::CLOCK);
+        } else if (g_page == PageId::NIGHT) {
+            const bool scheduleDone = (!hasSchedule || !inSchedule);
+            const bool ldrBrightDone = (!ldrNightEn || ldrIsBrightSustained());
+            if ((hasSchedule || ldrNightEn) && scheduleDone && ldrBrightDone) {
+                enterPage(PageId::CLOCK);
+            }
         }
     }
 }
@@ -272,6 +282,11 @@ void handleTouchEvent(const TouchEvent& ev, uint32_t now) {
             g_cfg.lightTheme = !g_cfg.lightTheme;
             uiSetLightTheme(g_cfg.lightTheme);
             saveConfig(g_cfg);
+            uiSettingsDraw(tft, g_cfg, g_upd);
+        } else if (RECT_SET_LDR.contains(ev.x, ev.y) && ldrIsSupported()) {
+            g_cfg.ldrEnabled = !g_cfg.ldrEnabled;
+            saveConfig(g_cfg);
+            ldrTick(now, g_cfg, false);
             uiSettingsDraw(tft, g_cfg, g_upd);
         } else if (RECT_SET_UPDATE.contains(ev.x, ev.y)) {
             if (g_upd.available) {
@@ -587,8 +602,8 @@ void setup() {
 
 #ifdef CYD_2432S028R
     ledcAttach(CYD_BL_PIN, 5000, 8);
-    setBacklight(255);
 #endif
+    ldrInit();
 
     tft.init();
     tft.setRotation(g_cfg.rotation);
@@ -638,6 +653,7 @@ void loop() {
 
     handleTouchEvent(touchPoll(tft), now);
     batteryTick(now);
+    ldrTick(now, g_cfg, g_page == PageId::NIGHT);
     if (g_page == PageId::WEATHER && g_wxDetailDay < 0 && !g_draggingSlider && !g_dirty && !g_updatePromptOpen && g_wx.valid && g_ringingIdx < 0) {
         uiWeatherTick(tft, g_cfg, g_wx, now);
     }

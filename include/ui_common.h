@@ -10,8 +10,9 @@ constexpr Rect RECT_TOP_PILL   = {SX(212), 0, SX(56), SY(28)};
 constexpr Rect RECT_NAV_SLIDER = {SX(4), SY(206), SCREEN_W - SX(8), SCREEN_H - SY(206)};
 
 constexpr Rect RECT_SET_WIFI   = {SX(14),  SY(29),  SX(292), SY(28)};
-constexpr Rect RECT_SET_CAL    = {SX(14),  SY(61),  SX(142), SY(28)};
-constexpr Rect RECT_SET_THEME  = {SX(164), SY(61),  SX(142), SY(28)};
+constexpr Rect RECT_SET_CAL    = {SX(14),  SY(61),  SX(94),  SY(28)};
+constexpr Rect RECT_SET_THEME  = {SX(112), SY(61),  SX(94),  SY(28)};
+constexpr Rect RECT_SET_LDR    = {SX(210), SY(61),  SX(96),  SY(28)};
 constexpr Rect RECT_SET_UPDATE = {SX(14),  SY(93),  SX(292), SY(30)};
 constexpr Rect RECT_SET_BACK   = {SX(14),  SY(127), SX(292), SY(26)};
 

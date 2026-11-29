@@ -313,10 +313,15 @@ void loadConfig(DeviceConfig& cfg) {
 #ifdef CYD_2432S028R
     cfg.ledPin = prefs.getUChar("ledPin", DEFAULT_CYD_LED_PIN);
     cfg.batteryEnabled = prefs.getBool("batEn", true);
+    cfg.ldrEnabled = prefs.getBool("ldrEn", true);
 #else
     cfg.ledPin = prefs.getUChar("ledPin", DEFAULT_LED_PIN);
     cfg.batteryEnabled = prefs.getBool("batEn", false);
+    cfg.ldrEnabled = prefs.getBool("ldrEn", false);
 #endif
+    cfg.ldrAutoNight = prefs.getBool("ldrNight", false);
+    cfg.ldrMinBri = constrain(prefs.getUChar("ldrMin", 12), 5, 60);
+    cfg.ldrMaxBri = constrain(prefs.getUChar("ldrMax", 100), max<uint8_t>(40, cfg.ldrMinBri + 10), 100);
     cfg.ledCount = constrain(prefs.getUChar("ledCnt", DEFAULT_LED_COUNT), 1, MAX_LED_COUNT);
     cfg.ledSpeed = constrain(prefs.getUChar("ledSpd", DEFAULT_LED_SPEED), 10, 100);
     cfg.ledBrightness = constrain(prefs.getUChar("ledBri", DEFAULT_LED_BRIGHTNESS), 10, 80);
@@ -416,6 +421,10 @@ void saveConfig(const DeviceConfig& cfg) {
     prefs.putUChar("ledMode", cfg.ledMode);
     prefs.putUInt("ledCol", cfg.ledColor);
     prefs.putBool("batEn", cfg.batteryEnabled);
+    prefs.putBool("ldrEn", cfg.ldrEnabled);
+    prefs.putBool("ldrNight", cfg.ldrAutoNight);
+    prefs.putUChar("ldrMin", constrain(cfg.ldrMinBri, 5, 60));
+    prefs.putUChar("ldrMax", constrain(cfg.ldrMaxBri, 40, 100));
     prefs.putString("skipVer", cfg.skippedUpdateVer);
 
     for (int i = 0; i < 3; ++i) {

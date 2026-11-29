@@ -14,6 +14,7 @@
 #include "battery.h"
 #include "config.h"
 #include "led_strip.h"
+#include "light_sensor.h"
 #include "net_services.h"
 #include "storage_portal.h"
 #include "tr_cities.h"
@@ -84,12 +85,13 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
 <body>
 <div class="wrap">
   <div class="hdr">
-    <h1>ESP32 DeskHub v5.1 • Kontrol Paneli</h1>
+    <h1>ESP32 DeskHub v5.6 • Kontrol Paneli</h1>
     <div class="pills">
       <span class="pill" id="pSsid">Ağ: ...</span>
       <span class="pill" id="pIp">IP: ...</span>
       <span class="pill" id="pRssi">Wi-Fi: ...</span>
       <span class="pill" id="pBat">Batarya: ...</span>
+      <span class="pill" id="pLdr" style="display:none;">Işık: ...</span>
       <span class="pill" id="pHeap">RAM: ...</span>
     </div>
   </div>
@@ -207,6 +209,17 @@ const char WEB_UI_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
       <div class="row">
         <div><label>Ekran Yönü</label><select id="rot"><option value="1">Yatay 0°</option><option value="3">Yatay 180° (Ters)</option></select></div>
         <div><label>Buzzer GPIO (0=Yok)</label><input id="buzz" type="number" min="0" max="39"></div>
+      </div>
+      <div id="ldrBox">
+        <h2 style="margin-top:12px;">Otomatik Parlaklık (CYD LDR GPIO 34)</h2>
+        <div class="row">
+          <div><label>Oto Parlaklık (LDR)</label><select id="ldrEn"><option value="1">Açık</option><option value="0">Kapalı (Sabit)</option></select></div>
+          <div><label>Karanlıkta Gece Modu</label><select id="ldrNight"><option value="0">Kapalı</option><option value="1">Açık (15 sn Karanlık)</option></select></div>
+        </div>
+        <div class="row">
+          <div><label>Min Parlaklık (%5-60)</label><input id="ldrMin" type="number" min="5" max="60"></div>
+          <div><label>Max Parlaklık (%40-100)</label><input id="ldrMax" type="number" min="40" max="100"></div>
+        </div>
       </div>
     </div>
 
@@ -343,6 +356,9 @@ async function loadState(fillForms){
   document.getElementById('pIp').textContent='IP: '+state.ip;
   document.getElementById('pRssi').textContent='Wi-Fi: '+state.rssi+' dBm';
   document.getElementById('pBat').textContent=state.batEn?(state.batOk?('Batarya: %'+state.batPct+' ('+state.batV.toFixed(2)+'V)'):'Güç: USB'):'Batarya: Kapalı';
+  const plEl=document.getElementById('pLdr');
+  if(state.ldrSup){plEl.style.display='inline-block';plEl.textContent='Ortam Işığı: %'+state.ldrPct+' • Ekran: %'+state.blPct;}
+  else{plEl.style.display='none';}
   document.getElementById('pHeap').textContent='Boş RAM: '+Math.round(state.heap/1024)+' KB';
   document.getElementById('curThemeLbl').textContent=THEMES[state.theme]||'';
   document.documentElement.setAttribute('data-theme',state.light?'light':'dark');
@@ -403,6 +419,11 @@ async function loadState(fillForms){
   document.getElementById('nightE').value=state.nightE;
   document.getElementById('rot').value=String(state.rot);
   document.getElementById('buzz').value=state.buzz;
+  document.getElementById('ldrBox').style.display=state.ldrSup?'block':'none';
+  document.getElementById('ldrEn').value=state.ldrEn?'1':'0';
+  document.getElementById('ldrNight').value=state.ldrNight?'1':'0';
+  document.getElementById('ldrMin').value=state.ldrMin||12;
+  document.getElementById('ldrMax').value=state.ldrMax||100;
   document.getElementById('city').value=state.city;
   document.getElementById('citySel').value=state.city;
   document.getElementById('lat').value=state.lat?state.lat.toFixed(4):'';
@@ -481,6 +502,10 @@ async function saveAll(){
     nightS:parseInt(document.getElementById('nightS').value),
     nightE:parseInt(document.getElementById('nightE').value),
     buzz:parseInt(document.getElementById('buzz').value),
+    ldrEn:document.getElementById('ldrEn').value==='1',
+    ldrNight:document.getElementById('ldrNight').value==='1',
+    ldrMin:parseInt(document.getElementById('ldrMin').value||12),
+    ldrMax:parseInt(document.getElementById('ldrMax').value||100),
     alarms:[0,1,2].map(i=>{
       const p=document.getElementById('at'+i).value.split(':');
       return {h:parseInt(p[0]||0),m:parseInt(p[1]||0),l:document.getElementById('al'+i).value,r:parseInt(document.getElementById('ar'+i).value),e:document.getElementById('ae'+i).value==='1'};
@@ -530,6 +555,14 @@ void handleState() {
     doc["nightS"] = g_cfgPtr->nightStartHour;
     doc["nightE"] = g_cfgPtr->nightEndHour;
     doc["buzz"] = g_cfgPtr->buzzerPin;
+    doc["ldrSup"] = ldrIsSupported();
+    doc["ldrEn"] = g_cfgPtr->ldrEnabled;
+    doc["ldrNight"] = g_cfgPtr->ldrAutoNight;
+    doc["ldrMin"] = g_cfgPtr->ldrMinBri;
+    doc["ldrMax"] = g_cfgPtr->ldrMaxBri;
+    doc["ldrRaw"] = ldrGetRaw();
+    doc["ldrPct"] = ldrGetLightPercent();
+    doc["blPct"] = ldrGetBacklightPercent();
 
     JsonObject led = doc["led"].to<JsonObject>();
     led["en"] = g_cfgPtr->ledEnabled;
@@ -746,6 +779,10 @@ void handleConfigPost() {
     g_cfgPtr->nightStartHour = (doc["nightS"] | g_cfgPtr->nightStartHour) % 24;
     g_cfgPtr->nightEndHour = (doc["nightE"] | g_cfgPtr->nightEndHour) % 24;
     g_cfgPtr->buzzerPin = doc["buzz"] | g_cfgPtr->buzzerPin;
+    g_cfgPtr->ldrEnabled = doc["ldrEn"] | g_cfgPtr->ldrEnabled;
+    g_cfgPtr->ldrAutoNight = doc["ldrNight"] | g_cfgPtr->ldrAutoNight;
+    g_cfgPtr->ldrMinBri = constrain(doc["ldrMin"] | g_cfgPtr->ldrMinBri, 5, 60);
+    g_cfgPtr->ldrMaxBri = constrain(doc["ldrMax"] | g_cfgPtr->ldrMaxBri, max<uint8_t>(40, g_cfgPtr->ldrMinBri + 10), 100);
 
     JsonArray alarms = doc["alarms"].as<JsonArray>();
     for (int i = 0; i < 3 && i < static_cast<int>(alarms.size()); ++i) {
