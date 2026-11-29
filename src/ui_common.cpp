@@ -409,38 +409,54 @@ void uiDrawUpdatePrompt(TFT_eSPI& tft, const FirmwareUpdateInfo& upd) {
 }
 
 void uiDrawOtaScreen(TFT_eSPI& tft, uint8_t pct, const char* msg) {
-    tft.fillScreen(COL_BG);
-    tft.fillRoundRect(SX(20), SY(44), SCREEN_W - SX(40), SY(152), SR(12), COL_SURFACE);
-    tft.drawRoundRect(SX(20), SY(44), SCREEN_W - SX(40), SY(152), SR(12), COL_ACCENT);
+    static bool s_otaFrameDrawn = false;
+    static uint8_t s_lastPct = 255;
+    const uint8_t clampedPct = (pct > 100) ? 100 : pct;
 
-    tft.loadFont(SegoeUIBold18TR);
-    tft.setTextDatum(TC_DATUM);
-    tft.setTextColor(COL_ACCENT, COL_SURFACE);
-    tft.drawString("Wi-Fi OTA Güncelleme", SCREEN_W / 2, SY(62));
-    tft.unloadFont();
+    const int16_t bx = SX(40), by = SY(132), bw = SCREEN_W - SX(80), bh = SY(16);
+    if (clampedPct == 0 || !s_otaFrameDrawn || clampedPct < s_lastPct) {
+        tft.fillScreen(COL_BG);
+        tft.fillRoundRect(SX(20), SY(44), SCREEN_W - SX(40), SY(152), SR(12), COL_SURFACE);
+        tft.drawRoundRect(SX(20), SY(44), SCREEN_W - SX(40), SY(152), SR(12), COL_ACCENT);
+
+        tft.loadFont(SegoeUIBold18TR);
+        tft.setTextDatum(TC_DATUM);
+        tft.setTextColor(COL_ACCENT, COL_SURFACE);
+        tft.drawString("Wi-Fi OTA Güncelleme", SCREEN_W / 2, SY(62));
+        tft.unloadFont();
+
+        tft.fillRoundRect(bx, by, bw, bh, SR(6), COL_BG);
+        tft.drawRoundRect(bx, by, bw, bh, SR(6), COL_BORDER);
+        s_otaFrameDrawn = true;
+    }
+    s_lastPct = clampedPct;
 
     char pbuf[16];
-    snprintf(pbuf, sizeof(pbuf), "%%%u", pct > 100 ? 100 : pct);
+    snprintf(pbuf, sizeof(pbuf), "%%%u", clampedPct);
+    tft.fillRect(SX(90), SY(94), SCREEN_W - SX(180), SY(28), COL_SURFACE);
     tft.loadFont(SegoeUIBold18TR);
     tft.setTextDatum(MC_DATUM);
     tft.setTextColor(COL_TEXT, COL_SURFACE);
     tft.drawString(pbuf, SCREEN_W / 2, SY(108));
     tft.unloadFont();
 
-    const int16_t bx = SX(40), by = SY(132), bw = SCREEN_W - SX(80), bh = SY(16);
-    tft.fillRoundRect(bx, by, bw, bh, SR(6), COL_BG);
-    tft.drawRoundRect(bx, by, bw, bh, SR(6), COL_BORDER);
-    const int16_t fw = static_cast<int16_t>((static_cast<int32_t>(bw - 4) * min<uint8_t>(pct, 100)) / 100);
+    const int16_t fw = static_cast<int16_t>((static_cast<int32_t>(bw - 4) * clampedPct) / 100);
     if (fw > 2) {
         tft.fillRoundRect(bx + 2, by + 2, fw, bh - 4, SR(4), COL_OK);
     }
 
+    tft.fillRect(SX(26), SY(160), SCREEN_W - SX(52), SY(26), COL_SURFACE);
     if (msg && msg[0]) {
         tft.loadFont(SegoeUI14TR);
         tft.setTextDatum(BC_DATUM);
         tft.setTextColor(COL_MUTED, COL_SURFACE);
         tft.drawString(msg, SCREEN_W / 2, SY(182));
         tft.unloadFont();
+    }
+
+    if (clampedPct >= 100) {
+        s_otaFrameDrawn = false;
+        s_lastPct = 255;
     }
 }
 
