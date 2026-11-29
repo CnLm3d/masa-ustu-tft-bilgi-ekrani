@@ -77,6 +77,7 @@ constexpr char DEFAULT_TZ[]        = "TRT-3";
 constexpr char NTP_SERVER_1[]      = "pool.ntp.org";
 constexpr char NTP_SERVER_2[]      = "tr.pool.ntp.org";
 constexpr char MDNS_HOSTNAME[]     = "deskhub";
+constexpr char DESKHUB_VERSION[]   = "v5.2.0";
 
 // Refresh & UI timings
 constexpr uint32_t WEATHER_REFRESH_MS      = 15UL * 60UL * 1000UL;

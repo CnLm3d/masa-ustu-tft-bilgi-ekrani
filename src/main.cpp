@@ -15,6 +15,7 @@
 #include "ui_music.h"
 #include "ui_news.h"
 #include "ui_pomodoro.h"
+#include "ui_splash.h"
 #include "ui_weather.h"
 #include "ui_world.h"
 #include "web_ui.h"
@@ -75,21 +76,7 @@ void setBacklight(uint8_t level) {
 }
 
 void showSplash(const char* subText) {
-    tft.fillScreen(COL_BG);
-    tft.fillRoundRect(SX(24), SY(52), SCREEN_W - SX(48), SY(136), SR(12), COL_SURFACE);
-    tft.drawRoundRect(SX(24), SY(52), SCREEN_W - SX(48), SY(136), SR(12), COL_ACCENT);
-
-    tft.loadFont(SegoeUIBold18TR);
-    tft.setTextDatum(MC_DATUM);
-    tft.setTextColor(COL_ACCENT, COL_SURFACE);
-    tft.drawString("ESP32 DeskHub v5.2", SCREEN_W / 2, SY(102));
-    tft.unloadFont();
-
-    tft.loadFont(SegoeUI14TR);
-    tft.setTextDatum(MC_DATUM);
-    tft.setTextColor(COL_MUTED, COL_SURFACE);
-    tft.drawString(subText, SCREEN_W / 2, SY(138));
-    tft.unloadFont();
+    uiBootSplashStatus(tft, subText);
 }
 
 void connectWifiWithUi() {
@@ -592,6 +579,7 @@ void setup() {
         runSetupPortal(tft, g_cfg);
     }
 
+    uiBootSplashRun(tft);
     connectWifiWithUi();
     netInit(g_cfg);
     netStartTask();
